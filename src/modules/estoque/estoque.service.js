@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const LIMITE = 999999999999999n;
-const TIPOS_ENTRADA = new Set(['INICIAL', 'COMPRA']);
+const TIPOS_ENTRADA = new Set(['INICIAL', 'COMPRA', 'ESTORNO']);
 const TIPOS_SAIDA = new Set(['VENDA_RAPIDA', 'PEDIDO_COMANDA', 'PEDIDO_QR', 'PERDA', 'VENCIMENTO', 'CONSUMO_INTERNO', 'CORTESIA', 'DEVOLUCAO_FORNECEDOR']);
 const TIPOS_VENDA = new Set(['VENDA_RAPIDA', 'PEDIDO_COMANDA', 'PEDIDO_QR']);
 
@@ -58,7 +58,7 @@ function dataIso(valor) {
 export function normalizarOperacao(entrada) {
     if (!entrada || typeof entrada !== 'object') throw new EstoqueErro('Operação inválida.');
     const tipo = entrada.tipo;
-    // Estornos terão um fluxo próprio, baseado nas baixas originais, na etapa de integração.
+    // ESTORNO é interno; endpoints manuais não permitem este tipo.
     if (!TIPOS_ENTRADA.has(tipo) && !TIPOS_SAIDA.has(tipo) && tipo !== 'AJUSTE') throw new EstoqueErro('Tipo de operação não permitido.');
     if (!Array.isArray(entrada.itens) || !entrada.itens.length || entrada.itens.length > 200) throw new EstoqueErro('Informe de 1 a 200 itens.');
     const agregados = new Map();
@@ -76,18 +76,20 @@ export function normalizarOperacao(entrada) {
     const itens = [...agregados].sort(([a], [b]) => a - b).map(([item_estoque_id, quantidade]) => ({
         item_estoque_id, quantidade: deMilesimos(quantidade)
     }));
-    const motivoObrigatorio = ['AJUSTE', 'PERDA', 'VENCIMENTO', 'CONSUMO_INTERNO', 'CORTESIA', 'DEVOLUCAO_FORNECEDOR'].includes(tipo);
+    const motivoObrigatorio = ['ESTORNO', 'AJUSTE', 'PERDA', 'VENCIMENTO', 'CONSUMO_INTERNO', 'CORTESIA', 'DEVOLUCAO_FORNECEDOR'].includes(tipo);
     const operacao = {
         tipo,
         chave_idempotencia: texto(entrada.chave_idempotencia, 160, true),
         usuario_id: id(entrada.usuario_id, tipo === 'PEDIDO_QR'),
         fornecedor_id: id(entrada.fornecedor_id, true),
-        origem_tipo: texto(entrada.origem_tipo, 40, TIPOS_VENDA.has(tipo)),
+        origem_tipo: texto(entrada.origem_tipo, 40, (TIPOS_VENDA.has(tipo) || tipo === 'ESTORNO')),
         origem_referencia: texto(entrada.origem_referencia, 160, TIPOS_VENDA.has(tipo)),
         motivo: texto(entrada.motivo, 2000, motivoObrigatorio),
         ocorrido_em: dataIso(entrada.ocorrido_em),
         itens
     };
+    if (tipo === 'ESTORNO') operacao.operacao_original_id = id(entrada.operacao_original_id);
+    else if (entrada.operacao_original_id != null) throw new EstoqueErro('Operação original só se aplica a estornos.');
     if (operacao.origem_referencia && !operacao.origem_tipo) throw new EstoqueErro('Informe o tipo da origem.');
     return operacao;
 }
@@ -119,6 +121,16 @@ export async function registrarMovimentacao(trx, entrada) {
     if (existente) {
         if (existente.request_hash !== request_hash) throw new EstoqueErro('Chave de idempotência já utilizada para outra operação.', 409);
         return carregarResultado(trx, existente, true);
+    }
+    if (dados.tipo === 'ESTORNO') {
+        const original = await trx('estoque_operacoes').where({id:dados.operacao_original_id}).forUpdate().first();
+        if (!original || !TIPOS_VENDA.has(original.tipo)) throw new EstoqueErro('Baixa original inválida para estorno.',409);
+        const baixas = await trx('estoque_movimentacoes').where({operacao_id:original.id});
+        const estornos = await trx('estoque_movimentacoes as m').join('estoque_operacoes as o','o.id','m.operacao_id')
+            .where('o.operacao_original_id',original.id).where('o.tipo','ESTORNO').select('m.item_estoque_id','m.quantidade');
+        const limites = new Map(baixas.map(b=>[b.item_estoque_id,-paraMilesimos(b.quantidade)]));
+        for(const e of estornos) limites.set(e.item_estoque_id,(limites.get(e.item_estoque_id)||0n)-paraMilesimos(e.quantidade));
+        for(const i of itens) if(paraMilesimos(i.quantidade)>(limites.get(i.item_estoque_id)||0n)) throw new EstoqueErro('Devolução excede o consumo original.',409);
     }
     if (dados.fornecedor_id !== null) {
         const fornecedor = await trx('fornecedores').where({ id: dados.fornecedor_id, ativo: true }).first();
