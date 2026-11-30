@@ -11,7 +11,7 @@ class ItensComandaController {
             const contexto = req.contexto || {};
             contexto.usuarioId = req.usuario?.id;
 
-            const item = await itensComandaService.adicionarItem({ comanda_id, produto_id, quantidade: quantidade ?? 1, observacao, origem: origem || (req.usuario ? 'Garçom' : 'Cliente') }, contexto);
+            const item = await itensComandaService.adicionarItem({ comanda_id, produto_id, quantidade: quantidade ?? 1, observacao, origem: 'Garçom' }, contexto);
 
             return res.status(201).json({ status: 'success', message: 'Item adicionado.', data: { item } });
 
@@ -48,7 +48,7 @@ class ItensComandaController {
             const contexto = req.contexto || {};
             contexto.usuarioId = req.usuario?.id;
 
-            await itensComandaService.removerItem(req.params.id, contexto);
+            await itensComandaService.removerItem(req.params.id, contexto, req.body);
 
             return res.status(200).json({ status: 'success', message: 'Item removido e total da comanda recalculado.' });
 
