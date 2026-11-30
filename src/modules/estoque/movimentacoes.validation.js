@@ -39,6 +39,7 @@ export function prepararMovimentacaoManual(body, usuarioId) {
         ...body, origem_tipo: origem, fornecedor_id: fornecedor, usuario_id: validarId(usuarioId),
         chave_idempotencia: 'manual:' + validarId(usuarioId) + ':' + chave, itens
     });
+    if (entrada.ocorrido_em && Date.parse(entrada.ocorrido_em) > Date.now()) throw new EstoqueErro('A data da movimentação não pode estar no futuro.');
     return entrada;
 }
 
