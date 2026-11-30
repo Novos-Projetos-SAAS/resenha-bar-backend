@@ -1,3 +1,4 @@
+import { filtrarDisponiveisEstoque } from '../estoque/disponibilidade.query.js';
 import connection from "../../database/connection.js";
 import lancarErro from "../../utils/error.utils.js";
 
@@ -7,6 +8,7 @@ class ProdutosService{
         categoria_produtos_id,
         ativo,
         somente_com_preco=false,
+        somente_disponiveis=false,
         pagina=1,
         limite=12
     }){
@@ -49,6 +51,12 @@ class ProdutosService{
         if(somente_com_preco){
             queryBuilder.where("p.preco",">",0);
             countBuilder.where("p.preco",">",0);
+        }
+
+        if(somente_disponiveis){
+            for (const query of [queryBuilder,countBuilder]) {
+                query.where('p.ativo',true).where('c.ativo',true).whereNull('p.deletado_em').whereNull('c.deletado_em').where('p.preco','>',0).modify(filtrarDisponiveisEstoque);
+            }
         }
 
         if(categoria_produtos_id){
