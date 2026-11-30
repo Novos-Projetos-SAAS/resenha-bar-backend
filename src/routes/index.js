@@ -21,7 +21,10 @@ import rotasNotificacoes from '../modules/notificacoes/notificacoes.routes.js';
 
 import rotasFornecedores from '../modules/fornecedores/fornecedores.routes.js';
 
+import rotasEstoque from '../modules/estoque/mercadorias.routes.js';
+
 const routes = Router();
+routes.use('/estoque', rotasEstoque);
 routes.use('/fornecedores', rotasFornecedores);
 routes.use('/publico', rotasPublicas);
 routes.use('/usuarios', rotasUsuarios);
