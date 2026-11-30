@@ -83,7 +83,7 @@ export function normalizarOperacao(entrada) {
         usuario_id: id(entrada.usuario_id, tipo === 'PEDIDO_QR'),
         fornecedor_id: id(entrada.fornecedor_id, true),
         origem_tipo: texto(entrada.origem_tipo, 40, (TIPOS_VENDA.has(tipo) || tipo === 'ESTORNO')),
-        origem_referencia: texto(entrada.origem_referencia, 160, TIPOS_VENDA.has(tipo)),
+        origem_referencia: texto(entrada.origem_referencia, 160, TIPOS_VENDA.has(tipo) || tipo === 'ESTORNO'),
         motivo: texto(entrada.motivo, 2000, motivoObrigatorio),
         ocorrido_em: dataIso(entrada.ocorrido_em),
         itens
