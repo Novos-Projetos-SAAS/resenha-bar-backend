@@ -25,8 +25,8 @@ export function prepararMovimentacaoManual(body, usuarioId) {
     permissaoManual(body.tipo);
     const chave = body.chave_idempotencia;
     if (typeof chave !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(chave)) throw new EstoqueErro('Chave de idempotência inválida.');
-    if (!Array.isArray(body.itens)) throw new EstoqueErro('Informe os itens da operação.');
-    const origem = body.origem_tipo || null;
+    if (!Array.isArray(body.itens) || body.itens.length < 1 || body.itens.length > 200) throw new EstoqueErro('Informe de 1 a 200 itens da operação.');
+    const origem = body.origem_tipo == null || body.origem_tipo === '' ? null : body.origem_tipo;
     if (origem !== null && !ORIGENS.has(origem)) throw new EstoqueErro('Tipo de origem inválido.');
     const fornecedor = body.fornecedor_id == null || body.fornecedor_id === '' ? null : validarId(body.fornecedor_id);
     if (fornecedor !== null && !['COMPRA','INICIAL','DEVOLUCAO_FORNECEDOR'].includes(body.tipo)) throw new EstoqueErro('Fornecedor não se aplica a esta operação.');
