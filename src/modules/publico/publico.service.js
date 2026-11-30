@@ -1,3 +1,4 @@
+import { filtrarDisponiveisEstoque } from '../estoque/disponibilidade.query.js';
 import crypto from 'crypto';
 import connection from '../../database/connection.js';
 import lancarErro from '../../utils/error.utils.js';
@@ -382,6 +383,7 @@ class PublicoService {
                 .where('p.preco', '>', 0)
                 .whereNull('p.deletado_em')
                 .whereNull('c.deletado_em')
+                .modify(filtrarDisponiveisEstoque)
                 .orderBy('c.nome', 'asc')
                 .orderBy('p.nome', 'asc')
         ]);
