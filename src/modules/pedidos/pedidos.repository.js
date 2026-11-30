@@ -1,3 +1,5 @@
+import { baixarEstoqueComanda } from '../estoque/consumo-comanda.service.js';
+
 export class PedidosRepository {
     buscarPedidoPorId(executor, pedidoId) {
         return executor('pedidos as pe')
@@ -55,7 +57,7 @@ export class PedidosRepository {
             .whereIn('p.id', produtoIds)
             .where('p.ativo', true).where('c.ativo', true).where('p.preco', '>', 0)
             .whereNull('p.deletado_em').whereNull('c.deletado_em')
-            .orderBy('p.id', 'asc').forShare();
+            .orderBy('p.id', 'asc').forUpdate('p');
     }
 
     async inserirPedido(executor, dados) {
@@ -82,6 +84,10 @@ export class PedidosRepository {
         await executor('comandas').where({ id: comandaId })
             .update({ valor_total: total, ultima_interacao_em: executor.fn.now() });
         return total;
+    }
+
+    baixarEstoque(executor, linhas, dados) {
+        return baixarEstoqueComanda(executor, linhas, dados);
     }
 
     registrarLog(executor, dados) {
