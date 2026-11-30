@@ -6,6 +6,8 @@ import { listarMercadorias, resumoMercadorias, obterMercadoria, listarOpcoes, cr
 import { permissaoManual } from './movimentacoes.validation.js';
 import { criarMovimentacaoManual, listarHistorico, detalharOperacao } from './movimentacoes.service.js';
 
+import { listarEmbalagens, criarEmbalagem, statusEmbalagem, listarProdutosFichas, obterFicha, salvarFicha } from './fichas.service.js';
+
 const router = Router();
 router.use(verificarToken);
 const responder = (fn, status = 200) => async (req, res, next) => {
@@ -35,4 +37,10 @@ router.post('/movimentacoes', (req, res, next) => {
         res.status(data.repetida ? 200 : 201).json({ status: 'success', data });
     } catch (error) { next(error); }
 });
+router.get('/itens/:id/embalagens', listar, responder(async req => ({ embalagens: await listarEmbalagens(req.params.id) })));
+router.post('/itens/:id/embalagens', configurar, responder(async req => ({ embalagem: await criarEmbalagem(req.params.id, req.body, req.usuario.id) }), 201));
+router.patch('/embalagens/:id/status', configurar, responder(async req => ({ embalagem: await statusEmbalagem(req.params.id, req.body?.ativo, req.usuario.id) })));
+router.get('/fichas', listar, responder(req => listarProdutosFichas(req.query)));
+router.get('/fichas/:id', listar, responder(req => obterFicha(req.params.id)));
+router.put('/fichas/:id', configurar, responder(req => salvarFicha(req.params.id, req.body, req.usuario.id)));
 export default router;
