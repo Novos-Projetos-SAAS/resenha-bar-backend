@@ -4,6 +4,8 @@ import { getIO } from '../../socket.js';
 import { salaPublicaMesa } from '../../realtime/rooms.js';
 import notificacoesService, { executarNotificacaoPosCommit } from '../notificacoes/notificacoes.service.js';
 
+import { devolverEstoqueComanda, validarReposicao } from '../estoque/consumo-comanda.service.js';
+
 const STATUS_COMANDA_ATIVA = ['Aberta', 'Aguardando Pagamento'];
 
 function emitirComanda(id, motivo) {
@@ -294,7 +296,8 @@ class ComandasService {
         }
     }
 
-    async cancelar(id, contextoReq) {
+    async cancelar(id, contextoReq, reposicao = {}) {
+        const { repor_estoque, motivo } = validarReposicao(reposicao);
         const trx = await connection.transaction();
 
         try {
@@ -304,6 +307,12 @@ class ComandasService {
             if (comanda.status === 'Paga') lancarErro('Uma comanda paga não pode ser cancelada.', 400);
             if (comanda.status === 'Cancelada') lancarErro('Esta comanda já está cancelada.', 400);
 
+            // Cancelamento global repõe somente itens ainda pendentes, mediante confirmação explícita.
+            if (repor_estoque) {
+                const pendentes = await trx('itens_comanda').where({comanda_id:comanda.id,status_pedido:'Pendente'})
+                    .whereNull('deletado_em').orderBy('id').forUpdate();
+                await devolverEstoqueComanda(trx,pendentes,contextoReq?.usuarioId,motivo);
+            }
             await trx('comandas').where('id', id).update({ status: 'Cancelada', fechado_em: trx.fn.now() });
 
             await trx('mesas').where('id', comanda.mesa_id).update({ status: 'Livre' });
@@ -316,7 +325,7 @@ class ComandasService {
                 endpoint: contextoReq?.reqUrl,
                 acao: 'COMANDAS.CANCELAR',
                 descricao: `Comanda ${id} cancelada. Mesa liberada.`,
-                payload: JSON.stringify({ contexto: { ip: contextoReq?.ip } })
+                payload: JSON.stringify({ dados: { repor_estoque, motivo }, contexto: { ip: contextoReq?.ip } })
             });
 
             await trx.commit();
