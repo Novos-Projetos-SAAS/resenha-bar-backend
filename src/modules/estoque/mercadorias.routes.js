@@ -1,0 +1,24 @@
+import { Router } from 'express';
+import verificarToken from '../../middlewares/auth.middleware.js';
+import checkPermission from '../../middlewares/checkPermission.js';
+import { listarMercadorias, resumoMercadorias, obterMercadoria, listarOpcoes, criarMercadoria, editarMercadoria, alterarStatusMercadoria, criarCategoria, editarCategoria, alterarStatusCategoria } from './mercadorias.service.js';
+
+const router = Router();
+router.use(verificarToken);
+const responder = (fn, status = 200) => async (req, res, next) => {
+    try { res.status(status).json({ status: 'success', data: await fn(req) }); }
+    catch (error) { next(error); }
+};
+const listar = checkPermission('estoque.listar');
+const configurar = checkPermission('estoque.configurar');
+router.get('/resumo', listar, responder(resumoMercadorias));
+router.get('/opcoes', listar, responder(listarOpcoes));
+router.get('/itens', listar, responder(req => listarMercadorias(req.query)));
+router.get('/itens/:id', listar, responder(async req => ({ item: await obterMercadoria(req.params.id) })));
+router.post('/itens', configurar, responder(async req => ({ item: await criarMercadoria(req.body, req.usuario.id) }), 201));
+router.patch('/itens/:id', configurar, responder(async req => ({ item: await editarMercadoria(req.params.id, req.body, req.usuario.id) })));
+router.patch('/itens/:id/status', configurar, responder(async req => ({ item: await alterarStatusMercadoria(req.params.id, req.body?.ativo, req.usuario.id) })));
+router.post('/categorias', configurar, responder(async req => ({ categoria: await criarCategoria(req.body, req.usuario.id) }), 201));
+router.patch('/categorias/:id', configurar, responder(async req => ({ categoria: await editarCategoria(req.params.id, req.body, req.usuario.id) })));
+router.patch('/categorias/:id/status', configurar, responder(async req => ({ categoria: await alterarStatusCategoria(req.params.id, req.body?.ativo, req.usuario.id) })));
+export default router;
