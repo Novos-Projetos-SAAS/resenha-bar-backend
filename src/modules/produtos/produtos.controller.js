@@ -15,7 +15,8 @@ class ProdutosController{
                 pagina,
                 limite,
                 categoria_produtos_id,
-                somente_com_preco
+                somente_com_preco,
+                somente_disponiveis
             }=req.query;
 
             const filtros={
@@ -25,7 +26,8 @@ class ProdutosController{
                     :undefined,
                 pagina:pagina?parseInt(pagina,10):1,
                 limite:limite?parseInt(limite,10):12,
-                somente_com_preco:somente_com_preco==="true"
+                somente_com_preco:somente_com_preco==="true",
+                somente_disponiveis:somente_disponiveis==="true"
             };
 
             if(ativo==="true")filtros.ativo=true;
