@@ -174,6 +174,11 @@ export class PedidosService {
                 origem: publico ? 'Cliente' : 'Garçom', status_pedido: 'Pendente'
             };
         }));
+        await this.repository.baixarEstoque(executor, itensCriados, {
+            tipo: publico ? 'PEDIDO_QR' : 'PEDIDO_COMANDA',
+            usuario_id: publico ? null : ator.usuario_id,
+            origem_tipo: 'PEDIDO', referencia: pedido.id
+        });
         const totalPedido = await this.repository.calcularTotalPedido(executor, pedido.id);
         const valorTotal = await this.repository.recalcularTotalComanda(executor, comanda.id);
         const identificadorAtor = typeof ator.nome === 'string' && ator.nome.trim()
