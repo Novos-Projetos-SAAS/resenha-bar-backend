@@ -4,6 +4,8 @@ import { getIO } from "../../socket.js";
 import { salaPublicaMesa } from "../../realtime/rooms.js";
 import notificacoesService, { executarNotificacaoPosCommit } from "../notificacoes/notificacoes.service.js";
 
+import { baixarEstoqueComanda, devolverEstoqueComanda, validarReposicao } from "../estoque/consumo-comanda.service.js";
+
 const emitirComandaAtualizada = (id, motivo) => {
     try {
         getIO()
@@ -102,6 +104,7 @@ class ItensComandaService {
                     ativo: true
                 })
                 .whereNull("deletado_em")
+                .forUpdate()
                 .first();
 
             if (!produto) {
@@ -133,6 +136,11 @@ class ItensComandaService {
                     status_pedido: "Pendente"
                 })
                 .returning("*");
+
+            await baixarEstoqueComanda(trx, [novoItem], {
+                tipo: 'PEDIDO_COMANDA', usuario_id: Number(contextoReq?.usuarioId),
+                origem_tipo: 'ITEM_COMANDA', referencia: novoItem.id
+            });
 
             await this.recalcularTotal(
                 comanda_id,
@@ -247,6 +255,11 @@ class ItensComandaService {
         const trx = await connection.transaction();
 
         try {
+            const referencia = await trx("itens_comanda").where("id",id).first();
+            if (!referencia) lancarErro("Item não encontrado.",404);
+            const comanda = await trx("comandas").where("id",referencia.comanda_id)
+                .whereNull("deletado_em").forUpdate().first();
+            if (!comanda || comanda.status === "Cancelada") lancarErro("Comanda indisponível.",409);
             const item = await trx("itens_comanda")
                 .where("id", id)
                 .whereNull("deletado_em")
@@ -274,12 +287,6 @@ class ItensComandaService {
                     400
                 );
             }
-
-            const comanda = await trx("comandas")
-                .select("id", "mesa_id")
-                .where("id", item.comanda_id)
-                .whereNull("deletado_em")
-                .first();
 
             const [itemAtualizado] = await trx("itens_comanda")
                 .where("id", id)
@@ -341,48 +348,21 @@ class ItensComandaService {
         }
     }
 
-    async removerItem(id, contextoReq) {
+    async removerItem(id, contextoReq, reposicao = {}) {
+        const { repor_estoque, motivo } = validarReposicao(reposicao);
         const trx = await connection.transaction();
 
         try {
-            const item = await trx("itens_comanda")
-                .where("id", id)
-                .forUpdate()
-                .first();
-
-            if (!item) {
-                lancarErro(
-                    "Item não encontrado.",
-                    404
-                );
-            }
-
-            if (item.deletado_em) {
-                lancarErro(
-                    "Este item já foi removido.",
-                    400
-                );
-            }
-
-            const comanda = await trx("comandas")
-                .where("id", item.comanda_id)
-                .whereNull("deletado_em")
-                .forUpdate()
-                .first();
-
-            if (!comanda) {
-                lancarErro(
-                    "Comanda não encontrada.",
-                    404
-                );
-            }
-
-            if (comanda.status !== "Aberta") {
-                lancarErro(
-                    `Não é possível remover itens de uma comanda ${comanda.status}.`,
-                    400
-                );
-            }
+            // Ordem comum com cancelamento da comanda: pai antes dos itens.
+            const referencia = await trx("itens_comanda").where("id", id).first();
+            if (!referencia) lancarErro("Item não encontrado.",404);
+            const comanda = await trx("comandas").where("id",referencia.comanda_id)
+                .whereNull("deletado_em").forUpdate().first();
+            if (!comanda) lancarErro("Comanda não encontrada.",404);
+            const item = await trx("itens_comanda").where("id",id).forUpdate().first();
+            if (!item || item.deletado_em) lancarErro("Este item já foi removido.",400);
+            if (comanda.status !== "Aberta") lancarErro(`Não é possível remover itens de uma comanda ${comanda.status}.`,400);
+            if (repor_estoque) await devolverEstoqueComanda(trx,[item],contextoReq?.usuarioId,motivo);
 
             await trx("itens_comanda")
                 .where("id", id)
@@ -406,7 +386,8 @@ class ItensComandaService {
                     dados: {
                         item_id: id,
                         comanda_id: item.comanda_id,
-                        valor_total_recalculado: valorTotal
+                        valor_total_recalculado: valorTotal,
+                        repor_estoque, motivo
                     },
                     contexto: {
                         ip: contextoReq?.ip
