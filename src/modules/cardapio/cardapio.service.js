@@ -1,3 +1,4 @@
+import { filtrarDisponiveisEstoque } from '../estoque/disponibilidade.query.js';
 import connection from '../../database/connection.js';
 import lancarErro from '../../utils/error.utils.js';
 import statusLojaService from '../status-loja/status-loja.service.js';
@@ -36,6 +37,7 @@ class CardapioService {
                 .where('c.ativo', true)
                 .whereNull('p.deletado_em')
                 .whereNull('c.deletado_em')
+                .modify(filtrarDisponiveisEstoque)
                 .orderBy('c.nome', 'asc')
                 .orderBy('p.nome', 'asc')
         ]);
