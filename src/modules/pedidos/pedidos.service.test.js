@@ -34,6 +34,7 @@ function ambiente({ produtos, status = 'Aberta', replay = null, falha, executor 
         },
         async inserirPedido(trx, pedido) { registrar('pedido', trx, pedido); dados.pedidos.push({ id: 90, ...pedido }); return dados.pedidos[0]; },
         async inserirItens(trx, itens) { registrar('itens', trx, itens); dados.itens.push(...itens.map((item, index) => ({ id: index + 100, ...item }))); return dados.itens; },
+        async baixarEstoque(trx, linhas, dados) { registrar('estoque', trx, {linhas,dados}); },
         async calcularTotalPedido(trx, id) { registrar('totalPedido', trx, id); return 29; },
         async recalcularTotalComanda(trx, id) { registrar('totalComanda', trx, id); return 34; },
         async registrarLog(trx, log) { registrar('log', trx, log); dados.logs.push(log); }
@@ -55,7 +56,7 @@ for (const ator of [publico, admin]) {
             [90, 7, '4.00', ator.tipo === 'publico' ? 'Cliente' : 'Garçom', 'Pendente']
         ]);
         assert.deepEqual(a.chamadas[0].args, { escopo: ator.tipo === 'publico' ? { sessao_publica_id: 3 } : { usuario_id: 8 }, chave: 'pedido-1234' });
-        assert.deepEqual(a.chamadas.map(c => c.nome), ['replay', 'lock', 'produtos', 'pedido', 'itens', 'totalPedido', 'totalComanda', 'log']);
+        assert.deepEqual(a.chamadas.map(c => c.nome), ['replay', 'lock', 'produtos', 'pedido', 'itens', 'estoque', 'totalPedido', 'totalComanda', 'log']);
         assert.equal(resultado.pedido_id, 90);
         assert.equal(resultado.repetido, false);
         assert.equal(resultado.total_pedido, 29);
@@ -385,7 +386,7 @@ test('repository bloqueia comanda e protege preço, produto e categoria disponí
     for (const filtro of [['where', 'p.ativo', true], ['where', 'c.ativo', true], ['where', 'p.preco', '>', 0], ['whereNull', 'p.deletado_em'], ['whereNull', 'c.deletado_em']]) {
         assert.ok(a.consultas[1].passos.some(p => JSON.stringify(p) === JSON.stringify(filtro)), JSON.stringify(filtro));
     }
-    assert.ok(a.consultas[1].passos.some(p => p[0] === 'forShare'));
+    assert.ok(a.consultas[1].passos.some(p => p[0] === 'forUpdate' && p[1] === 'p'));
 });
 
 test('repository recalcula a comanda incluindo consumo anterior e excluindo itens deletados', async () => {
@@ -562,4 +563,15 @@ test('público desfaz a transação e não emite eventos se núcleo falhar', asy
     await assert.rejects(publicoService.finalizarPedido(c.sessao, entrada()), /falha de persistência/);
     assert.deepEqual(c.estado(), { commit: false, rollback: true });
     assert.equal(c.eventos.length, 0);
+});
+
+test('estoque usa a mesma transação e identidade do pedido, replay não baixa novamente', async()=>{
+    const a=ambiente();
+    await a.service.persistirNoContexto(a.executor,entrada(publico));
+    const baixa=a.chamadas.find(c=>c.nome==='estoque').args;
+    assert.deepEqual(baixa.dados,{tipo:'PEDIDO_QR',usuario_id:null,origem_tipo:'PEDIDO',referencia:90});
+    assert.deepEqual(baixa.linhas.map(i=>i.id),[100,101]);
+    const b=ambiente({falha:'estoque'});
+    await assert.rejects(b.service.persistirNoContexto(b.executor,entrada(admin)),/falha de persistência/);
+    assert.equal(b.chamadas.some(c=>c.nome==='totalComanda'),false);
 });
