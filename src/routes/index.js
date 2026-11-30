@@ -19,7 +19,10 @@ import rotasPublicas from '../modules/publico/publico.routes.js';
 import rotasPedidos from '../modules/pedidos/pedidos.routes.js';
 import rotasNotificacoes from '../modules/notificacoes/notificacoes.routes.js';
 
+import rotasFornecedores from '../modules/fornecedores/fornecedores.routes.js';
+
 const routes = Router();
+routes.use('/fornecedores', rotasFornecedores);
 routes.use('/publico', rotasPublicas);
 routes.use('/usuarios', rotasUsuarios);
 routes.use('/auth', rotasAuth);
