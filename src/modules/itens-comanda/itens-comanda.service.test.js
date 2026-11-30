@@ -41,8 +41,14 @@ function criarBanco({ item = { id: 9, comanda_id: 4, pedido_id: 55, status_pedid
     const estado = { commits: 0, rollbacks: 0 };
     const comanda = { id: 4, mesa_id: 2, status: 'Aberta', valor_total: 10 };
     const produto = { id: 3, nome: 'Café', preco: 5 };
-    const novoItem = { id: 10, comanda_id: 4, pedido_id: null, quantidade: 1, observacao: null };
+    const novoItem = { id: 10, produto_id: 3, comanda_id: 4, pedido_id: null, quantidade: 1, observacao: null };
     const trx = tabela => {
+        if (tabela === 'produtos_estoque as pe') {
+            const q = {};
+            for (const metodo of ['join','whereIn','select','orderBy']) q[metodo] = () => q;
+            q.then = (resolve,reject) => Promise.resolve([]).then(resolve,reject);
+            return q;
+        }
         let selecionou = false;
         const query = {};
         for (const metodo of ['where', 'whereNull', 'forUpdate']) query[metodo] = () => query;
@@ -81,7 +87,7 @@ test('adicionarItem não falha depois do commit por uma variável de atualizaç�
     const banco = criarBanco();
     preparar(banco);
 
-    const item = await service.adicionarItem({ comanda_id: 4, produto_id: 3, quantidade: 1 });
+    const item = await service.adicionarItem({ comanda_id: 4, produto_id: 3, quantidade: 1 }, { usuarioId: 8 });
 
     assert.equal(item.id, 10);
     assert.equal(banco.estado.commits, 1);
