@@ -4,13 +4,13 @@ import verificarToken from '../../middlewares/auth.middleware.js';
 import checkPermission from '../../middlewares/checkPermission.js';
 import verificarEstabelecimentoAberto from '../../middlewares/statusLoja.middleware.js';
 
+import { exigirPermissaoReposicao } from '../estoque/consumo-comanda.service.js';
+
 const rotasItensComanda = Router();
 
-// Autoatendimento
-rotasItensComanda.post('/', verificarEstabelecimentoAberto, itensComandaController.adicionarItem);
-
-// Administrativo
+// Autoatendimento usa /publico/pedidos com sessão QR. Rota antiga exige autenticação.
 rotasItensComanda.use(verificarToken);
+rotasItensComanda.post('/', checkPermission('itens_comanda.adicionar'), verificarEstabelecimentoAberto, itensComandaController.adicionarItem);
 
 
 rotasItensComanda.post('/admin', checkPermission('itens_comanda.adicionar'), verificarEstabelecimentoAberto, itensComandaController.adicionarItem);
@@ -21,6 +21,6 @@ rotasItensComanda.get('/fila/cozinha', checkPermission('cozinha.fila'), itensCom
 
 rotasItensComanda.patch('/:id/status', checkPermission('cozinha.status'), itensComandaController.atualizarStatus);
 
-rotasItensComanda.delete('/:id', checkPermission('itens_comanda.remover'), itensComandaController.removerItem);
+rotasItensComanda.delete('/:id', checkPermission('itens_comanda.remover'), exigirPermissaoReposicao(checkPermission), itensComandaController.removerItem);
 
 export default rotasItensComanda;
