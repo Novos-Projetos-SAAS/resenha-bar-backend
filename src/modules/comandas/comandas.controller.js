@@ -149,7 +149,8 @@ class ComandasController{
 
             await comandasService.cancelar(
                 req.params.id,
-                contexto
+                contexto,
+                req.body
             );
 
             emitir("comanda_atualizada",{
