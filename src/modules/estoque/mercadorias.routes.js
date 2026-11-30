@@ -3,6 +3,9 @@ import verificarToken from '../../middlewares/auth.middleware.js';
 import checkPermission from '../../middlewares/checkPermission.js';
 import { listarMercadorias, resumoMercadorias, obterMercadoria, listarOpcoes, criarMercadoria, editarMercadoria, alterarStatusMercadoria, criarCategoria, editarCategoria, alterarStatusCategoria } from './mercadorias.service.js';
 
+import { permissaoManual } from './movimentacoes.validation.js';
+import { criarMovimentacaoManual, listarHistorico, detalharOperacao } from './movimentacoes.service.js';
+
 const router = Router();
 router.use(verificarToken);
 const responder = (fn, status = 200) => async (req, res, next) => {
@@ -21,4 +24,15 @@ router.patch('/itens/:id/status', configurar, responder(async req => ({ item: aw
 router.post('/categorias', configurar, responder(async req => ({ categoria: await criarCategoria(req.body, req.usuario.id) }), 201));
 router.patch('/categorias/:id', configurar, responder(async req => ({ categoria: await editarCategoria(req.params.id, req.body, req.usuario.id) })));
 router.patch('/categorias/:id/status', configurar, responder(async req => ({ categoria: await alterarStatusCategoria(req.params.id, req.body?.ativo, req.usuario.id) })));
+router.get('/movimentacoes', checkPermission('estoque.historico'), responder(req => listarHistorico(req.query)));
+router.get('/operacoes/:id', checkPermission('estoque.historico'), responder(req => detalharOperacao(req.params.id)));
+router.post('/movimentacoes', (req, res, next) => {
+    try { return checkPermission(permissaoManual(req.body?.tipo))(req, res, next); }
+    catch (error) { next(error); }
+}, async (req, res, next) => {
+    try {
+        const data = await criarMovimentacaoManual(req.body, req.usuario.id);
+        res.status(data.repetida ? 200 : 201).json({ status: 'success', data });
+    } catch (error) { next(error); }
+});
 export default router;
