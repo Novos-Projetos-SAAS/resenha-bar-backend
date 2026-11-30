@@ -54,3 +54,12 @@ export function validarReposicao(body={}) {
     if(typeof motivo!=='string'||motivo.trim().length>2000||(repor_estoque&&!motivo.trim()))throw new EstoqueErro('Informe o motivo da devolução física.');
     return {repor_estoque,motivo:motivo.trim()||null};
 }
+
+export function exigirPermissaoReposicao(checkPermission) {
+    return (req,res,next)=>{
+        try {
+            const reposicao=validarReposicao(req.body);
+            return reposicao.repor_estoque ? checkPermission('estoque.estornar')(req,res,next) : next();
+        } catch(e){next(e);}
+    };
+}
