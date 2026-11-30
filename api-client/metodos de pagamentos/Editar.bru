@@ -1,0 +1,18 @@
+meta {
+  name: Editar
+  type: http
+  seq: 1
+}
+
+patch {
+  url: http://localhost:3001/api/metodos-pagamento/5
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "nome": "teste de alteração 3"
+  }
+}
+

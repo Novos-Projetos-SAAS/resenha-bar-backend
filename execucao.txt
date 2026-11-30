@@ -1,0 +1,21 @@
+npm init -y
+npm install express pg knex bcrypt jsonwebtoken cookie-parser cors dotenv express-rate-limit socket.io swagger-jsdoc swagger-ui-express chalk@4 log-symbols@4
+npm install -D nodemon
+npx knex init
+npx gitignore node
+npm install qrcode
+npm install node-cron
+npm install express-rate-limit
+npm install helmet
+npm install resend
+
+criar migration: npx knex migrate:make 'nome_da_migratio'
+rodar migration: npx knex migrate:latest
+
+rollback da ultima migration: npx knex migrate:rollback
+roda migration especifica: npx knex migrate:latest --specific='nome_migration.js'
+
+criar seed: npx knex seed:make 'nome_do_seed'
+rodar seed: npx knex seed:run
+
+npx knex seed:run --specific='vincular_permissoes_ao_admin.js

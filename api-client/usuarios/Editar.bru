@@ -1,0 +1,21 @@
+meta {
+  name: Editar
+  type: http
+  seq: 2
+}
+
+patch {
+  url: http://localhost:3001/api/usuarios/1
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "nome": "Nei Junio Nogueira",
+    "email": "nei@teste.com",
+    "senha": "Senhaforte123@",
+    "cargo_id": 1
+  }
+}
+

@@ -1,0 +1,20 @@
+meta {
+  name: Criar
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:3001/api/usuarios
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "nome": "Nei Junio",
+    "email": "nei@teste.com",
+    "senha": "Senhaforte123@",
+    "cargo_id": 1
+  }
+}

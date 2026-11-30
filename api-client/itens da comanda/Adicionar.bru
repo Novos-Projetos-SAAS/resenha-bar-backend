@@ -1,0 +1,22 @@
+meta {
+  name: Adicionar
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:3001/api/itens-comanda
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "comanda_id": 1,
+    "produto_id": 1,
+    "quantidade": 2,
+    "observacao": "Sem cebola - Teste"
+  }
+}
+
+​

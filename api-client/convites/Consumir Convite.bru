@@ -1,0 +1,25 @@
+meta {
+  name: Consumir Convite
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:3001/api/convites/consumir
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "nome": "Teste de cadastro por link de convite",
+    "email": "carlos@lanchonete.com",
+    "senha": "Senhaforte123@",
+    "token_convite": "cd127a52-fdea-4161-bce8-92d388601eb1"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

@@ -1,0 +1,17 @@
+meta {
+  name: Atualizar Status
+  type: http
+  seq: 1
+}
+
+patch {
+  url: http://localhost:3001/api/itens-comanda/1/status
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "status_pedido": "Preparando"
+  }
+}

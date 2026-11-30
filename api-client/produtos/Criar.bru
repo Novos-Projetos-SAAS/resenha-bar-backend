@@ -1,0 +1,20 @@
+meta {
+  name: Criar
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:3001/api/produtos
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "nome": "Produto de teste",
+    "descricao": "Produto criado para testes de endpoints",
+    "preco": 8.50,
+    "categoria_produtos_id": 2
+  }
+}

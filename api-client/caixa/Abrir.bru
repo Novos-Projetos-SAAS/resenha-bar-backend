@@ -1,0 +1,23 @@
+meta {
+  name: Abrir
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://localhost:3001/api/caixa/abrir
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "saldo_inicial": 50.00
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
+​

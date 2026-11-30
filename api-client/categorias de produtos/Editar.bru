@@ -1,0 +1,19 @@
+meta {
+  name: Editar
+  type: http
+  seq: 1
+}
+
+patch {
+  url: http://localhost:3001/api/categorias/8
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+      "nome": "Teste de edição",
+      "descricao": "Teste de edição de categorias",
+      "ativo": true
+    }
+}

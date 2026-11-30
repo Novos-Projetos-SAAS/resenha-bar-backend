@@ -1,0 +1,137 @@
+import { Server } from "socket.io";
+import chalk from 'chalk';
+import logSymbols from 'log-symbols';
+import connection from './database/connection.js';
+import { obterOrigensPermitidas } from './config/origens.js';
+import { hashToken } from './modules/publico/publico.utils.js';
+import { PUBLIC_SESSION_COOKIE } from './modules/publico/publico-session-cookie.js';
+import {
+    autenticarUsuarioSocket,
+    podeGerenciarSalaAdministrativa,
+    salaUsuario
+} from './realtime/admin-socket-auth.js';
+import { salaPublicaComanda, salaPublicaMesa } from './realtime/rooms.js';
+
+let io;
+
+function lerCookie(header = '', nome) {
+    const cookies = String(header)
+        .split(';')
+        .map(item => item.trim())
+        .filter(Boolean);
+
+    for (const cookie of cookies) {
+        const separador = cookie.indexOf('=');
+        if (separador < 0) continue;
+
+        const chave = cookie.slice(0, separador).trim();
+        if (chave !== nome) continue;
+
+        try {
+            return decodeURIComponent(cookie.slice(separador + 1).trim());
+        } catch {
+            return cookie.slice(separador + 1).trim();
+        }
+    }
+
+    return null;
+}
+
+async function vincularSessaoPublica(socket) {
+    const token = lerCookie(socket.handshake.headers.cookie, PUBLIC_SESSION_COOKIE);
+    if (!token) return;
+
+    try {
+        const sessao = await connection('sessoes_publicas as sp')
+            .join('mesas as m', 'sp.mesa_id', 'm.id')
+            .leftJoin('comandas as c', 'sp.comanda_id', 'c.id')
+            .select(
+                'sp.id',
+                'sp.mesa_id',
+                'sp.comanda_id',
+                'sp.revogado_em',
+                'sp.expira_em',
+                'sp.qr_token_hash',
+                'm.qr_token',
+                'm.deletado_em as mesa_deletado_em',
+                'c.status as comanda_status'
+            )
+            .where('sp.token_hash', hashToken(token))
+            .first();
+
+        if (!sessao || sessao.revogado_em) return;
+        if (new Date(sessao.expira_em).getTime() <= Date.now()) return;
+        if (sessao.mesa_deletado_em || !sessao.qr_token) return;
+        if (hashToken(sessao.qr_token) !== sessao.qr_token_hash) return;
+
+        const salaMesa = salaPublicaMesa(sessao.mesa_id);
+        if (salaMesa) socket.join(salaMesa);
+
+        if (
+            sessao.comanda_id &&
+            ['Aberta', 'Aguardando Pagamento'].includes(sessao.comanda_status)
+        ) {
+            const salaComanda = salaPublicaComanda(sessao.comanda_id);
+            if (salaComanda) socket.join(salaComanda);
+        }
+
+        socket.data.sessaoPublica = {
+            id: sessao.id,
+            mesa_id: sessao.mesa_id,
+            comanda_id: sessao.comanda_id || null
+        };
+    } catch (error) {
+        console.warn('Não foi possível vincular sessão pública ao Socket.IO:', error?.message || error);
+    }
+}
+
+export default function inicializarSocket(servidorHttp) {
+    io = new Server(servidorHttp, {
+        cors: {
+            origin: obterOrigensPermitidas(),
+            methods: ["GET", "POST", "PATCH", "DELETE", "PUT"],
+            credentials: true
+        }
+    });
+
+    io.on('connection', async (socket) => {
+        console.log(
+            `${logSymbols.success} ${chalk.bold.green('Novo dispositivo conectado:')} ${chalk.cyan(socket.id)}`
+        );
+
+        const usuario = autenticarUsuarioSocket(socket);
+        if (usuario) socket.join(salaUsuario(usuario.id));
+        await vincularSessaoPublica(socket);
+
+        socket.on('entrar_sala', (sala) => {
+            if (typeof sala !== 'string' || !sala.trim()) return;
+            if (!podeGerenciarSalaAdministrativa(socket, sala)) return;
+
+            socket.join(sala);
+            console.log(
+                `${logSymbols.info} ${chalk.blue('Dispositivo')} ${chalk.cyan(socket.id)} ${chalk.blue('entrou na sala:')} ${chalk.bold.yellow(sala)}`
+            );
+        });
+
+        socket.on('sair_sala', (sala) => {
+            if (typeof sala !== 'string' || !sala.trim()) return;
+            if (!podeGerenciarSalaAdministrativa(socket, sala)) return;
+            socket.leave(sala);
+        });
+
+        socket.on('disconnect', () => {
+            console.log(
+                `${logSymbols.error} ${chalk.bold.red('Dispositivo desconectado:')} ${chalk.cyan(socket.id)}`
+            );
+        });
+    });
+
+    return io;
+}
+
+export function getIO() {
+    if (!io) {
+        throw new Error('Socket.IO não foi inicializado');
+    }
+    return io;
+}

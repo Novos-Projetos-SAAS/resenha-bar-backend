@@ -1,0 +1,22 @@
+meta {
+  name: Alterar Status
+  type: http
+  seq: 1
+}
+
+patch {
+  url: http://localhost:3001/api/status-loja
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "esta_aberta": false
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
