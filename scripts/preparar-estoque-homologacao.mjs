@@ -34,6 +34,7 @@ try{
         await trx('permissoes_usuarios').insert(permitidas.map(p=>({usuario_id:operador.id,permissao_id:p.id})));
         await trx('metodos_pagamento').insert(['Pix','Dinheiro','Cartão de Crédito','Cartão de Débito'].map(nome=>({nome})));
         await trx('status_loja').insert({id:1,esta_aberta:true,aberto_em:trx.fn.now()});
+        await trx('dados_empresa').insert({id:1,nome:'Resenha Bar — homologação',razao_social:'Estabelecimento fictício',documento_tipo:'cnpj',documento:'00000000000000',contato:'00000000000',endereco:'Endereço fictício de teste',alterado_por:usuario.id});
         await trx('mesas').insert([1,2,3].map(numero=>({numero,qr_token:randomUUID(),status:'Livre'})));
         const [cat]=await trx('categorias_produtos').insert({nome:'Bebidas de teste'}).returning('*');
         const [catEstoque]=await trx('categorias_estoque').insert({nome:'Bebidas de teste'}).returning('*');
