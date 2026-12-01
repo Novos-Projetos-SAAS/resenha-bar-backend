@@ -36,7 +36,7 @@ class VendasController {
 
     async cancelar(req, res, next) {
         try {
-            const venda = await vendasService.cancelar(req.params.id, { motivo: req.body?.motivo }, prepararContexto(req));
+            const venda = await vendasService.cancelar(req.params.id, { motivo: req.body?.motivo, repor_estoque: req.body?.repor_estoque, motivo_reposicao: req.body?.motivo_reposicao }, prepararContexto(req));
             return res.status(200).json({ status: 'success', message: 'Venda cancelada e estorno registrado com sucesso.', data: { venda } });
         } catch (error) {
             next(error);
