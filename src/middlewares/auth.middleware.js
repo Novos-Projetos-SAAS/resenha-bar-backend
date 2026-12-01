@@ -1,29 +1,23 @@
 import jwt from 'jsonwebtoken';
-import lancarErro from '../utils/error.utils.js';
+import connection from '../database/connection.js';
 
-export default function verificarToken(req, res, next) {
-    try {
-        let token = req.cookies?.token;
-        
-        if (!token && req.headers.authorization) {
-            token = req.headers.authorization.split(' ')[1]; // Suporte a "Bearer " para o Bruno/Insomnia
-        }
-
-        if (!token) {
-            lancarErro('Acesso não autorizado. Token ausente.', 401);
-        }
-
-        // Descriptografa o token
-        const payload = jwt.verify(token, process.env.JWT_SECRET || 'chave_secreta_padrao');
-
-        // 🟢 A MUDANÇA ESTÁ AQUI: Criamos um objeto "usuario" dentro do req
-        req.usuario = {
-            id: payload.id,
-            cargo_id: payload.cargo_id
-        };
-
-        next(); // Pode seguir!
-    } catch (error) {
-        next(lancarErro('Sessão expirada ou token inválido.', 401));
-    }
+export default async function verificarToken(req,res,next) {
+    const secret=process.env.JWT_SECRET;
+    if(!secret || secret==='chave_secreta_padrao')return next(Object.assign(new Error('Autenticação não configurada.'),{statusCode:503}));
+    let payload;
+    try{
+        const bearer=String(req.headers.authorization||'').match(/^Bearer\s+(\S+)$/i)?.[1];
+        const token=req.cookies?.token||bearer;
+        if(!token)throw new Error('Token ausente');
+        payload=jwt.verify(token,secret,{algorithms:['HS256']});
+        if(!Number.isSafeInteger(Number(payload?.id))||Number(payload.id)<=0)throw new Error('Identidade inválida');
+    }catch{return next(Object.assign(new Error('Sessão expirada ou token inválido.'),{statusCode:401}));}
+    try{
+        const usuario=await connection('usuarios as u').join('cargos as c','u.cargo_id','c.id')
+            .where('u.id',Number(payload.id)).where('u.ativo',true).whereNull('u.deletado_em')
+            .where('c.ativo',true).whereNull('c.deletado_em').select('u.id','u.cargo_id','c.nome as cargo_nome').first();
+        if(!usuario)return next(Object.assign(new Error('Usuário ou cargo inativo.'),{statusCode:401}));
+        req.usuario=usuario;
+        return next();
+    }catch(error){return next(error);}
 }
