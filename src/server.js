@@ -7,6 +7,7 @@ import app from './app.js';
 import './database/connection.js';
 import inicializarSocket from './socket.js';
 import './cron/inatividade.cron.js';
+import './cron/estoque-alertas.cron.js';
 
 const PORT = process.env.PORT || 3333;
 const HOST = process.env.HOST || '0.0.0.0';
