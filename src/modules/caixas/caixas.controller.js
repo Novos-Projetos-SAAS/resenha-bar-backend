@@ -61,7 +61,7 @@ class CaixasController {
             const contexto = req.contexto || {};
             contexto.usuarioId = req.usuario?.id;
             const resultado = await vendasService.finalizarVendaRapida(req.body, contexto);
-            return res.status(201).json({ status: 'success', message: 'Venda rápida concluída com sucesso.', data: resultado });
+            return res.status(resultado.repetida ? 200 : 201).json({ status: 'success', message: 'Venda rápida concluída com sucesso.', data: resultado });
         } catch (error) {
             next(error);
         }
