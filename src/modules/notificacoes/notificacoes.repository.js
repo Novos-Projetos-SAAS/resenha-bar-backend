@@ -110,7 +110,7 @@ export class NotificacoesRepository {
     async listarDoUsuario(executor, usuarioId, { estado, tipo, pagina, limite }) {
         const aplicarFiltros = query => {
             query.where('nu.usuario_id', usuarioId)
-                .whereRaw("n.criado_em >= NOW() - INTERVAL '30 days'");
+                .where(q=>q.whereRaw("n.criado_em >= NOW() - INTERVAL '30 days'").orWhere(b=>b.whereNotNull('n.item_estoque_id').whereNull('n.resolvida_em')));
 
             if (estado === 'nao_lidas') query.whereNull('nu.lida_em');
             if (estado === 'pendentes') query.whereNull('n.resolvida_em');
@@ -162,7 +162,7 @@ export class NotificacoesRepository {
             .where('nu.usuario_id', usuarioId)
             .whereNull('nu.lida_em')
             .whereNull('n.resolvida_em')
-            .whereRaw("n.criado_em >= NOW() - INTERVAL '30 days'")
+            .where(q=>q.whereRaw("n.criado_em >= NOW() - INTERVAL '30 days'").orWhere(b=>b.whereNotNull('n.item_estoque_id').whereNull('n.resolvida_em')))
             .countDistinct('n.id as total')
             .first();
     }
