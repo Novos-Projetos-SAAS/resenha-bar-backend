@@ -10,6 +10,8 @@ import { listarEmbalagens, criarEmbalagem, statusEmbalagem, listarProdutosFichas
 
 import { listarInventarios, obterInventario, criarInventario, salvarContagens, revisarReferencias, finalizarInventario, cancelarInventario } from './inventario.service.js';
 
+import { listarReposicao } from './reposicao.service.js';
+
 const router = Router();
 router.use(verificarToken);
 const responder = (fn, status = 200) => async (req, res, next) => {
@@ -53,4 +55,5 @@ router.put('/inventarios/:id/contagens',listar,inventariar,responder(req=>salvar
 router.patch('/inventarios/:id/revisar',listar,inventariar,responder(req=>revisarReferencias(req.params.id,req.body,req.usuario.id)));
 router.patch('/inventarios/:id/finalizar',listar,inventariar,checkPermission('estoque.ajustar'),responder(req=>finalizarInventario(req.params.id,req.body,req.usuario.id)));
 router.patch('/inventarios/:id/cancelar',listar,inventariar,responder(req=>cancelarInventario(req.params.id,req.body,req.usuario.id)));
+router.get('/reposicao',listar,responder(req=>listarReposicao(req.query)));
 export default router;
