@@ -8,6 +8,8 @@ import { criarMovimentacaoManual, listarHistorico, detalharOperacao } from './mo
 
 import { listarEmbalagens, criarEmbalagem, statusEmbalagem, listarProdutosFichas, obterFicha, salvarFicha } from './fichas.service.js';
 
+import { listarInventarios, obterInventario, criarInventario, salvarContagens, revisarReferencias, finalizarInventario, cancelarInventario } from './inventario.service.js';
+
 const router = Router();
 router.use(verificarToken);
 const responder = (fn, status = 200) => async (req, res, next) => {
@@ -43,4 +45,12 @@ router.patch('/embalagens/:id/status', configurar, responder(async req => ({ emb
 router.get('/fichas', listar, responder(req => listarProdutosFichas(req.query)));
 router.get('/fichas/:id', listar, responder(req => obterFicha(req.params.id)));
 router.put('/fichas/:id', configurar, responder(req => salvarFicha(req.params.id, req.body, req.usuario.id)));
+const inventariar = checkPermission('estoque.inventario');
+router.get('/inventarios',listar,inventariar,responder(req=>listarInventarios(req.query)));
+router.get('/inventarios/:id',listar,inventariar,responder(req=>obterInventario(req.params.id)));
+router.post('/inventarios',listar,inventariar,responder(req=>criarInventario(req.body,req.usuario.id),201));
+router.put('/inventarios/:id/contagens',listar,inventariar,responder(req=>salvarContagens(req.params.id,req.body,req.usuario.id)));
+router.patch('/inventarios/:id/revisar',listar,inventariar,responder(req=>revisarReferencias(req.params.id,req.body,req.usuario.id)));
+router.patch('/inventarios/:id/finalizar',listar,inventariar,checkPermission('estoque.ajustar'),responder(req=>finalizarInventario(req.params.id,req.body,req.usuario.id)));
+router.patch('/inventarios/:id/cancelar',listar,inventariar,responder(req=>cancelarInventario(req.params.id,req.body,req.usuario.id)));
 export default router;
