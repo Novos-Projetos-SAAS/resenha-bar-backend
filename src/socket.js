@@ -100,7 +100,22 @@ export default function inicializarSocket(servidorHttp) {
         );
 
         const usuario = autenticarUsuarioSocket(socket);
-        if (usuario) socket.join(salaUsuario(usuario.id));
+        if (usuario) {
+            try {
+                const atual = await connection('usuarios as u').join('cargos as c','u.cargo_id','c.id')
+                    .where('u.id',usuario.id).where('u.ativo',true).whereNull('u.deletado_em')
+                    .where('c.ativo',true).whereNull('c.deletado_em')
+                    .select('u.id','u.cargo_id','c.nome as cargo_nome').first();
+                if (!atual) delete socket.data.usuario;
+                else {
+                    socket.data.usuario=atual;
+                    socket.join(salaUsuario(atual.id));
+                }
+            } catch(error) {
+                delete socket.data.usuario;
+                console.warn('Não foi possível validar usuário do socket:',error?.message||error);
+            }
+        }
         await vincularSessaoPublica(socket);
 
         socket.on('entrar_sala', (sala) => {
