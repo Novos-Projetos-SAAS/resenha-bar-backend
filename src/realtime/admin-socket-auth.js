@@ -23,15 +23,15 @@ export function podeGerenciarSalaAdministrativa(socket, sala) {
 
 export function autenticarUsuarioSocket(socket, {
     verificarJwt = jwt.verify,
-    secret = process.env.JWT_SECRET || 'chave_secreta_padrao'
+    secret = process.env.JWT_SECRET
 } = {}) {
     const headers = socket?.handshake?.headers || {};
     const token = lerCookie(headers.cookie, 'token') || lerBearer(headers.authorization);
 
-    if (!token) return null;
+    if (!token || !secret || secret === 'chave_secreta_padrao') return null;
 
     try {
-        const payload = verificarJwt(token, secret);
+        const payload = verificarJwt(token, secret, { algorithms: ['HS256'] });
         const id = Number(payload?.id);
         if (!Number.isInteger(id) || id <= 0) return null;
 
