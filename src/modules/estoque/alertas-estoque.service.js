@@ -12,7 +12,7 @@ async function destinatarios(trx){
     return usuarios.map(u=>u.id);
 }
 // Reconciliação separada das vendas: falha de alerta nunca desfaz pedido/compra.
-export async function reconciliarAlertaItem(db,id){
+export async function reconciliarAlertaItem(db,id, emissor=realtime){
     const eventos=await db.transaction(async trx=>{
         const item=await trx('itens_estoque').where({id}).forUpdate().first();
         if(!item)return [];
@@ -34,7 +34,7 @@ export async function reconciliarAlertaItem(db,id){
         }
         return resultado;
     });
-    for(const e of eventos)await realtime[e.metodo](e.notificacao);
+    for(const e of eventos)await emissor[e.metodo](e.notificacao);
     return eventos.length;
 }
 export async function reconciliarAlertasEstoque(db){
