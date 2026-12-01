@@ -383,7 +383,7 @@ class VendasService {
                 }];
             }
 
-            if(reposicao.repor_estoque)await devolverEstoqueVenda(trx,venda,validarId(contextoReq?.usuarioId),reposicao.motivo);
+            const devolucao = reposicao.repor_estoque ? await devolverEstoqueVenda(trx,venda,validarId(contextoReq?.usuarioId),reposicao.motivo) : null;
             const [vendaCancelada] = await trx("vendas")
                 .where("id", venda.id)
                 .update({ status: "Cancelada", motivo_cancelamento: motivoCancelamento, cancelado_em: trx.fn.now() })
@@ -415,14 +415,14 @@ class VendasService {
                         valor_total: venda.valor_total,
                         pagamentos: pagamentos.map(pagamento => ({ metodo_pagamento: pagamento.metodo_pagamento_nome, valor: pagamento.valor })),
                         motivo: motivoCancelamento,
-                        repor_estoque:reposicao.repor_estoque,motivo_reposicao:reposicao.motivo
+                        repor_estoque:reposicao.repor_estoque,motivo_reposicao:reposicao.motivo,estoque_reposto:!!devolucao
                     },
                     contexto: { ip: contextoReq?.ip }
                 })
             });
 
             await trx.commit();
-            return vendaCancelada;
+            return {...vendaCancelada,estoque_reposto:!!devolucao};
         } catch (error) {
             await trx.rollback();
             throw error;
