@@ -107,9 +107,13 @@ try {
     });
     await teste('alerta não duplica e resolve depois de reabastecer',async()=>{
         await registrarOperacao(db,{tipo:'PERDA',usuario_id:usuario.id,motivo:'Teste alerta',chave_idempotencia:unique(),itens:[{item_estoque_id:item.id,quantidade:'-3'}]});
-        await reconciliarAlertaItem(db,item.id);await reconciliarAlertaItem(db,item.id);
+        const eventos=[];
+        const emissor={emitirNova:n=>eventos.push(['nova',n.id]),emitirResolucao:n=>eventos.push(['resolvida',n.id])};
+        await reconciliarAlertaItem(db,item.id,emissor);await reconciliarAlertaItem(db,item.id,emissor);
+        assert.equal(eventos.length,1);
         assert.equal(Number((await db('notificacoes').where({item_estoque_id:item.id}).whereNull('resolvida_em').count({total:'*'}).first()).total),1);
-        await registrarOperacao(db,compra('5'));await reconciliarAlertaItem(db,item.id);
+        await registrarOperacao(db,compra('5'));await reconciliarAlertaItem(db,item.id,emissor);
+        assert.deepEqual(eventos.map(e=>e[0]),['nova','resolvida']);
         assert.equal(Number((await db('notificacoes').where({item_estoque_id:item.id}).whereNull('resolvida_em').count({total:'*'}).first()).total),0);
     });
     console.log('Integração PostgreSQL concluída.');
