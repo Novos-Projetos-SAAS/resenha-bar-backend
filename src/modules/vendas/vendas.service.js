@@ -2,6 +2,10 @@ import connection from "../../database/connection.js";
 import lancarErro from "../../utils/error.utils.js";
 import { MAX_CENTAVOS, deCentavos, paraCentavos, somarCentavos } from "./vendas-pagamentos.utils.js";
 
+import { validarChaveVenda, hashVenda, buscarReplayVenda } from './vendas-idempotencia.js';
+import { baixarEstoqueVenda, devolverEstoqueVenda } from '../estoque/consumo-venda.service.js';
+import { validarReposicao } from '../estoque/consumo-comanda.service.js';
+
 const normalizarTexto = valor => typeof valor === "string" ? valor.trim() : "";
 
 const validarId = id => {
@@ -134,24 +138,29 @@ class VendasService {
         };
     }
 
-    async finalizarVendaRapida({ pagamentos, forma_pagamento, valor_recebido, observacao, itens }, contextoReq) {
+    async finalizarVendaRapida({ pagamentos, forma_pagamento, valor_recebido, observacao, itens, idempotency_key }, contextoReq) {
+        const usuarioId = validarId(contextoReq?.usuarioId);
+        const chave = validarChaveVenda(idempotency_key);
         const itensValidados = this.validarItens(itens);
         const observacaoVenda = normalizarTexto(observacao) || null;
 
         if (observacaoVenda && observacaoVenda.length > 255) lancarErro("A observação da venda não pode ultrapassar 255 caracteres.", 400);
 
+        const hash = hashVenda({itens:itensValidados,observacao:observacaoVenda,pagamentos,forma_pagamento,valor_recebido});
         const trx = await connection.transaction();
 
         try {
+            const replay = await buscarReplayVenda(trx,usuarioId,chave,hash);
+            if(replay){await trx.commit();return replay;}
             const caixa = await trx("caixas").where("status", "Aberto").forUpdate().first();
             if (!caixa) lancarErro("Não é possível realizar uma venda rápida porque não existe caixa aberto.", 403);
 
             const produtoIds = [...new Set(itensValidados.map(item => item.produto_id))];
-            const produtos = await trx("produtos")
-                .whereIn("id", produtoIds)
-                .where({ ativo: true })
-                .whereNull("deletado_em")
-                .select("id", "nome", "preco");
+            const produtos = await trx("produtos as p")
+                .join("categorias_produtos as c","p.categoria_produtos_id","c.id")
+                .whereIn("p.id", produtoIds).where("p.ativo",true).where("c.ativo",true)
+                .whereNull("p.deletado_em").whereNull("c.deletado_em")
+                .select("p.id", "p.nome", "p.preco").orderBy("p.id").forUpdate("p");
 
             if (produtos.length !== produtoIds.length) lancarErro("Um ou mais produtos não estão disponíveis para venda.", 400);
 
@@ -195,7 +204,9 @@ class VendasService {
                 finalizado_em: trx.fn.now()
             }).returning("*");
 
-            await trx("vendas_itens").insert(itensCalculados.map(item => ({ ...item, venda_id: venda.id })));
+            const linhas = await trx("vendas_itens").insert(itensCalculados.map(item => ({ ...item, venda_id: venda.id }))).returning("*");
+            await baixarEstoqueVenda(trx,venda,linhas,usuarioId);
+            await trx("vendas_idempotencia").insert({usuario_id:usuarioId,chave,request_hash:hash,venda_id:venda.id});
 
             await trx("vendas_pagamentos").insert(pagamentoCalculado.pagamentos.map(pagamento => ({
                 venda_id: venda.id,
@@ -240,7 +251,7 @@ class VendasService {
             });
 
             await trx.commit();
-            return { venda, itens: itensCalculados, pagamentos: pagamentoCalculado.pagamentos };
+            return { venda, itens: itensCalculados, pagamentos: pagamentoCalculado.pagamentos, repetida:false };
         } catch (error) {
             await trx.rollback();
             throw error;
@@ -336,9 +347,10 @@ class VendasService {
         return { venda, itens, pagamentos };
     }
 
-    async cancelar(id, { motivo }, contextoReq) {
+    async cancelar(id, { motivo, repor_estoque, motivo_reposicao }, contextoReq) {
         const vendaId = validarId(id);
         const motivoCancelamento = normalizarTexto(motivo);
+        const reposicao = validarReposicao({repor_estoque,motivo:motivo_reposicao});
 
         if (motivoCancelamento.length < 3) lancarErro("Informe o motivo do cancelamento.", 400);
         if (motivoCancelamento.length > 255) lancarErro("O motivo do cancelamento não pode ultrapassar 255 caracteres.", 400);
@@ -371,6 +383,7 @@ class VendasService {
                 }];
             }
 
+            if(reposicao.repor_estoque)await devolverEstoqueVenda(trx,venda,validarId(contextoReq?.usuarioId),reposicao.motivo);
             const [vendaCancelada] = await trx("vendas")
                 .where("id", venda.id)
                 .update({ status: "Cancelada", motivo_cancelamento: motivoCancelamento, cancelado_em: trx.fn.now() })
@@ -401,7 +414,8 @@ class VendasService {
                         caixa_id: venda.caixa_id,
                         valor_total: venda.valor_total,
                         pagamentos: pagamentos.map(pagamento => ({ metodo_pagamento: pagamento.metodo_pagamento_nome, valor: pagamento.valor })),
-                        motivo: motivoCancelamento
+                        motivo: motivoCancelamento,
+                        repor_estoque:reposicao.repor_estoque,motivo_reposicao:reposicao.motivo
                     },
                     contexto: { ip: contextoReq?.ip }
                 })
