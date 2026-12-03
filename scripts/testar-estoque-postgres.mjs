@@ -30,7 +30,7 @@ try {
     db=knex({client:'pg',connection:url,searchPath:[schema],pool:{min:0,max:6},
         migrations:{directory:fileURLToPath(new URL('../src/database/migrations/',import.meta.url)),schemaName:schema}});
     assert.equal((await db.raw('SELECT current_schema() AS nome')).rows[0].nome,schema);
-    await teste('migrations completas em schema vazio',async()=>{const [,arquivos]=await db.migrate.latest();assert.equal(arquivos.length,25);});
+    await teste('migrations completas em schema vazio',async()=>{const [,arquivos]=await db.migrate.latest();assert.equal(arquivos.length,26);});
     const [cargo]=await db('cargos').insert({nome:'Admin',descricao:'Homologação'}).returning('*');
     const [usuario]=await db('usuarios').insert({nome:'Operador fictício',email:'teste@example.invalid',senha_hash:'nao-utilizavel',cargo_id:cargo.id}).returning('*');
     const [categoria]=await db('categorias_produtos').insert({nome:'Bebidas teste'}).returning('*');
