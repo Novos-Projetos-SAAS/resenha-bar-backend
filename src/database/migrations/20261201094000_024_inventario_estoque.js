@@ -28,7 +28,7 @@ export async function up(knex) {
         t.primary(['inventario_id','item_estoque_id']);
     });
     await knex.raw("ALTER TABLE estoque_inventarios ADD CONSTRAINT inventario_estado CHECK (status IN ('ABERTO','FINALIZADO','CANCELADO') AND versao > 0 AND ((status='ABERTO' AND encerrado_em IS NULL AND encerrado_por IS NULL AND operacao_id IS NULL) OR (status<>'ABERTO' AND encerrado_em IS NOT NULL AND encerrado_por IS NOT NULL)) AND (status='FINALIZADO' OR operacao_id IS NULL))");
-    await knex.raw("ALTER TABLE estoque_inventarios_itens ADD CONSTRAINT inventario_contagens CHECK (saldo_referencia>=0 AND (contagem IS NULL OR contagem>=0) AND ((contagem IS NULL AND contado_em IS NULL AND contado_por IS NULL) OR (contagem IS NOT NULL AND contado_em IS NOT NULL AND contado_por IS NOT NULL)) AND (unidade_snapshot<>'UN' OR (saldo_referencia=trunc(saldo_referencia) AND (contagem IS NULL OR contagem=trunc(contagem))))");
+    await knex.raw("ALTER TABLE estoque_inventarios_itens ADD CONSTRAINT inventario_contagens CHECK (saldo_referencia>=0 AND (contagem IS NULL OR contagem>=0) AND ((contagem IS NULL AND contado_em IS NULL AND contado_por IS NULL) OR (contagem IS NOT NULL AND contado_em IS NOT NULL AND contado_por IS NOT NULL)) AND (unidade_snapshot<>'UN' OR (saldo_referencia=trunc(saldo_referencia) AND (contagem IS NULL OR contagem=trunc(contagem)))))");
     await knex.raw(`CREATE FUNCTION estoque_proteger_inventario() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             IF OLD.status <> 'ABERTO' OR TG_OP = 'DELETE' THEN RAISE EXCEPTION 'Inventario imutavel'; END IF;
