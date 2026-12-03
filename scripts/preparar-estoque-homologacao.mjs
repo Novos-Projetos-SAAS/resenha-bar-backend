@@ -38,7 +38,7 @@ try{
         await trx('mesas').insert([1,2,3].map(numero=>({numero,qr_token:randomUUID(),status:'Livre'})));
         const [cat]=await trx('categorias_produtos').insert({nome:'Bebidas de teste'}).returning('*');
         const [catEstoque]=await trx('categorias_estoque').insert({nome:'Bebidas de teste'}).returning('*');
-        const [fornecedor]=await trx('fornecedores').insert({nome:'Fornecedor fictício — homologação'}).returning('*');
+        const [fornecedor]=await trx('fornecedores').insert({nome:'Fornecedor fictício — homologação',cpf:'52998224725'}).returning('*');
         const [cerveja]=await trx('itens_estoque').insert({nome:'Cerveja 600 ml — teste',unidade:'UN',categoria_id:catEstoque.id,fornecedor_preferencial_id:fornecedor.id,estoque_minimo:'4',estoque_ideal:'24'}).returning('*');
         const [refri]=await trx('itens_estoque').insert({nome:'Refrigerante — teste',unidade:'UN',categoria_id:catEstoque.id,estoque_minimo:'3',estoque_ideal:'12'}).returning('*');
         const produtos=await trx('produtos').insert([{nome:'Cerveja teste',preco:'10.00'},{nome:'Combo 6 cervejas teste',preco:'55.00'},{nome:'Refrigerante teste',preco:'6.00'},{nome:'Serviço sem estoque teste',preco:'5.00'}].map(p=>({...p,categoria_produtos_id:cat.id}))).returning('*');
