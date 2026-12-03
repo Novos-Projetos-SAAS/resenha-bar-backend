@@ -1,6 +1,7 @@
 import connection from '../../database/connection.js';
 import { EstoqueErro } from '../estoque/estoque.service.js';
 import { normalizarCnpj } from './cnpj.service.js';
+import { normalizarCpf, exigirDocumento } from './documento.service.js';
 
 const campos = { nome: 160, nome_fantasia: 160, telefone: 40, email: 160, contato: 120, inscricao_estadual: 40, observacoes: 2000 };
 const camposEndereco = { logradouro: 180, numero: 30, complemento: 120, bairro: 100, cidade: 100, uf: 2, cep: 10 };
@@ -22,6 +23,8 @@ export function validarFornecedor(body, parcial = false) {
     if (Object.hasOwn(body, 'cnpj')) {
         dados.cnpj = body.cnpj == null || body.cnpj === '' ? null : normalizarCnpj(body.cnpj);
     }
+    if (Object.hasOwn(body, 'cpf')) dados.cpf = body.cpf == null || body.cpf === '' ? null : normalizarCpf(body.cpf);
+    if (!parcial) exigirDocumento(dados);
     if (Object.hasOwn(body, 'endereco')) {
         if (body.endereco === null) dados.endereco = null;
         else {
@@ -46,6 +49,8 @@ async function auditar(trx, usuarioId, acao, id) {
 
 function traduzirErro(error) {
     if (error.code === '23505' && error.constraint?.includes('cnpj')) throw new EstoqueErro('Este CNPJ já está cadastrado.', 409);
+    if (error.code === '23505' && error.constraint?.includes('cpf')) throw new EstoqueErro('Este CPF já está cadastrado.', 409);
+    if (error.code === '23514' && error.constraint === 'fornecedor_documento_obrigatorio') throw new EstoqueErro('Regularize o CPF ou CNPJ do fornecedor antes de alterar o cadastro.', 409);
     throw error;
 }
 
@@ -58,7 +63,7 @@ export async function listarFornecedores({ termo = '', ativo, pagina = 1, limite
     if (termo.trim()) {
         const busca = '%' + termo.trim() + '%';
         const doc = '%' + termo.trim().replace(/[.\/-]/g, '').toUpperCase() + '%';
-        query.where(q => q.whereILike('nome', busca).orWhereILike('nome_fantasia', busca).orWhereILike('cnpj', doc));
+        query.where(q => q.whereILike('nome', busca).orWhereILike('nome_fantasia', busca).orWhereILike('cnpj', doc).orWhereILike('cpf', doc));
     }
     const [fornecedores, contagem] = await Promise.all([
         query.clone().orderBy('nome').orderBy('id').limit(l).offset((p - 1) * l),
@@ -90,6 +95,9 @@ export async function editarFornecedor(valor, body, usuarioId) {
     const dados = validarFornecedor(body, true);
     try {
         return await connection.transaction(async trx => {
+            const atual = await trx('fornecedores').where({ id }).forUpdate().first();
+            if (!atual) throw new EstoqueErro('Fornecedor não encontrado.', 404);
+            exigirDocumento({ ...atual, ...dados });
             const [registro] = await trx('fornecedores').where({ id }).update({ ...dados, atualizado_em: trx.fn.now() }).returning('*');
             if (!registro) throw new EstoqueErro('Fornecedor não encontrado.', 404);
             await auditar(trx, usuarioId, 'FORNECEDORES.EDITAR', id);
@@ -105,6 +113,7 @@ export async function alterarStatusFornecedor(valor, ativo, usuarioId) {
         const atual = await trx('fornecedores').where({ id }).forUpdate().first();
         if (!atual) throw new EstoqueErro('Fornecedor não encontrado.', 404);
         if (atual.ativo === ativo) return atual;
+        exigirDocumento(atual);
         const [registro] = await trx('fornecedores').where({ id }).update({ ativo, atualizado_em: trx.fn.now() }).returning('*');
         await auditar(trx, usuarioId, ativo ? 'FORNECEDORES.REATIVAR' : 'FORNECEDORES.INATIVAR', id);
         return registro;
