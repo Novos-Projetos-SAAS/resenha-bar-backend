@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const modulo = await import('./atendimento-publico.service.js').catch(() => ({}));
-const { avaliarAtendimentoPublico } = modulo;
+import { avaliarAtendimentoPublico } from './atendimento-publico.service.js';
 
 test('loja aberta com caixa fechado não aceita pedidos', () => {
     assert.equal(typeof avaliarAtendimentoPublico, 'function');
