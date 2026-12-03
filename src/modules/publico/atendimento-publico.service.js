@@ -1,6 +1,4 @@
-import connection from '../../database/connection.js';
 import lancarErro from '../../utils/error.utils.js';
-import statusLojaService from '../status-loja/status-loja.service.js';
 
 export function avaliarAtendimentoPublico(lojaAberta, caixaAberto) {
     if (!lojaAberta) {
@@ -28,6 +26,8 @@ export function avaliarAtendimentoPublico(lojaAberta, caixaAberto) {
 
 class AtendimentoPublicoService {
     async obterStatus() {
+        const { default: connection } = await import('../../database/connection.js');
+        const { default: statusLojaService } = await import('../status-loja/status-loja.service.js');
         const [loja, caixa] = await Promise.all([
             statusLojaService.buscarPublico(),
             connection('caixas')
