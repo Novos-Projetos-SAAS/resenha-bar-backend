@@ -31,6 +31,14 @@ try {
         migrations:{directory:fileURLToPath(new URL('../src/database/migrations/',import.meta.url)),schemaName:schema}});
     assert.equal((await db.raw('SELECT current_schema() AS nome')).rows[0].nome,schema);
     await teste('migrations completas em schema vazio',async()=>{const [,arquivos]=await db.migrate.latest();assert.equal(arquivos.length,26);});
+    await teste('fornecedor exige CPF ou CNPJ e impede CPF duplicado',async()=>{
+        await assert.rejects(db('fornecedores').insert({nome:'Sem documento'}),{code:'23514'});
+        const [f]=await db('fornecedores').insert({nome:'Pessoa física de teste',cpf:'52998224725'}).returning('*');
+        assert.equal(f.cpf,'52998224725');
+        await assert.rejects(db('fornecedores').insert({nome:'CPF duplicado',cpf:'52998224725'}),{code:'23505'});
+        await assert.rejects(db('fornecedores').where({id:f.id}).update({cpf:null}),{code:'23514'});
+        await db('fornecedores').insert({nome:'Pessoa jurídica de teste',cnpj:'11222333000181'});
+    });
     const [cargo]=await db('cargos').insert({nome:'Admin',descricao:'Homologação'}).returning('*');
     const [usuario]=await db('usuarios').insert({nome:'Operador fictício',email:'teste@example.invalid',senha_hash:'nao-utilizavel',cargo_id:cargo.id}).returning('*');
     const [categoria]=await db('categorias_produtos').insert({nome:'Bebidas teste'}).returning('*');
