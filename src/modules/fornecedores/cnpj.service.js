@@ -32,15 +32,15 @@ export const provedores = [
         }
     },
     {
-        nome: 'CNPJá', url: c => 'https://open.cnpja.com/office/' + c,
-        mapear: d => ({ cnpj: d?.taxId, nome: d?.company?.name, nome_fantasia: d?.alias,
-            telefone: d?.phones?.[0]?.number ? String(d.phones[0].area ?? '') + d.phones[0].number : null,
+        nome: 'CNPJá', alfanumerico: true, url: c => 'https://api.cnpja.com/v2/establishments/' + c,
+        mapear: d => ({ cnpj: d?.taxId, nome: d?.company?.name, nome_fantasia: d?.tradeName,
+            telefone: d?.phones?.[0]?.number,
             email: d?.emails?.[0]?.address,
             endereco: endereco({ logradouro: d?.address?.street, numero: String(d?.address?.number ?? ''), complemento: d?.address?.details,
-                bairro: d?.address?.district, cidade: d?.address?.city, uf: d?.address?.state, cep: d?.address?.zip }) })
+                bairro: d?.address?.district, cidade: d?.address?.city, uf: d?.address?.state, cep: d?.address?.postalCode }) })
     },
     {
-        nome: 'BrasilAPI', url: c => 'https://brasilapi.com.br/api/cnpj/v1/' + c,
+        nome: 'BrasilAPI', alfanumerico: true, url: c => 'https://brasilapi.com.br/api/cnpj/v1/' + c,
         mapear: d => ({ cnpj: d?.cnpj, nome: d?.razao_social, nome_fantasia: d?.nome_fantasia, telefone: d?.ddd_telefone_1,
             email: d?.email, endereco: endereco({ ...d, cidade: d?.municipio }) })
     },
@@ -62,7 +62,10 @@ export function criarConsultaCnpj({ fetcher = globalThis.fetch, agora = Date.now
     async function buscar(cnpj) {
         let ausencias = 0;
         let tentativas = 0;
-        for (const fonte of fontes) {
+        const alfanumerico = /[A-Z]/.test(cnpj);
+        // Evita enviar o formato novo a integrações legadas sem suporte confirmado.
+        const elegiveis = alfanumerico ? fontes.filter(f => f.alfanumerico) : fontes;
+        for (const fonte of elegiveis) {
             if ((bloqueados.get(fonte.nome) ?? 0) > agora()) continue;
             tentativas++;
             try {
@@ -83,8 +86,8 @@ export function criarConsultaCnpj({ fetcher = globalThis.fetch, agora = Date.now
                 return resultado;
             } catch { /* Falha de uma fonte não impede as demais. */ }
         }
-        if (tentativas === fontes.length && ausencias === tentativas && tentativas > 0) throw new EstoqueErro('CNPJ não localizado. Você pode cadastrar manualmente.', 404);
-        throw new EstoqueErro('Consulta de CNPJ indisponível. Você pode cadastrar manualmente.', 503);
+        if (tentativas === elegiveis.length && ausencias === tentativas && tentativas > 0) throw new EstoqueErro('CNPJ não localizado nas bases consultadas. Confira o documento ou cadastre manualmente.', 404);
+        throw new EstoqueErro(alfanumerico ? 'Não foi possível consultar este CNPJ alfanumérico nas fontes externas. O documento válido pode ser cadastrado manualmente.' : 'Consulta de CNPJ indisponível. Você pode cadastrar manualmente.', 503);
     }
     return async valor => {
         const cnpj = normalizarCnpj(valor);
