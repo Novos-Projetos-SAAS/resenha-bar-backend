@@ -99,28 +99,34 @@ export default function inicializarSocket(servidorHttp) {
             `${logSymbols.success} ${chalk.bold.green('Novo dispositivo conectado:')} ${chalk.cyan(socket.id)}`
         );
 
-        const usuario = autenticarUsuarioSocket(socket);
-        if (usuario) {
-            try {
-                const atual = await connection('usuarios as u').join('cargos as c','u.cargo_id','c.id')
-                    .where('u.id',usuario.id).where('u.ativo',true).whereNull('u.deletado_em')
-                    .where('c.ativo',true).whereNull('c.deletado_em')
-                    .select('u.id','u.cargo_id','c.nome as cargo_nome').first();
-                if (!atual) delete socket.data.usuario;
-                else {
-                    socket.data.usuario=atual;
-                    socket.join(salaUsuario(atual.id));
+        // Registra os listeners antes das consultas assíncronas: o cliente pode
+        // solicitar a sala imediatamente no evento connect.
+        const identidadePronta = (async () => {
+            const usuario = autenticarUsuarioSocket(socket);
+            if (usuario) {
+                try {
+                    const atual = await connection('usuarios as u').join('cargos as c','u.cargo_id','c.id')
+                        .where('u.id',usuario.id).where('u.ativo',true).whereNull('u.deletado_em')
+                        .where('c.ativo',true).whereNull('c.deletado_em')
+                        .select('u.id','u.cargo_id','c.nome as cargo_nome').first();
+                    if (!atual || !socket.connected) delete socket.data.usuario;
+                    else {
+                        socket.data.usuario=atual;
+                        socket.join(salaUsuario(atual.id));
+                    }
+                } catch(error) {
+                    delete socket.data.usuario;
+                    console.warn('Não foi possível validar usuário do socket:',error?.message||error);
                 }
-            } catch(error) {
-                delete socket.data.usuario;
-                console.warn('Não foi possível validar usuário do socket:',error?.message||error);
             }
-        }
-        await vincularSessaoPublica(socket);
+            await vincularSessaoPublica(socket);
 
-        socket.on('entrar_sala', (sala) => {
+        })();
+
+        socket.on('entrar_sala', async (sala) => {
             if (typeof sala !== 'string' || !sala.trim()) return;
-            if (!podeGerenciarSalaAdministrativa(socket, sala)) return;
+            await identidadePronta;
+            if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
 
             socket.join(sala);
             console.log(
@@ -128,9 +134,10 @@ export default function inicializarSocket(servidorHttp) {
             );
         });
 
-        socket.on('sair_sala', (sala) => {
+        socket.on('sair_sala', async (sala) => {
             if (typeof sala !== 'string' || !sala.trim()) return;
-            if (!podeGerenciarSalaAdministrativa(socket, sala)) return;
+            await identidadePronta;
+            if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
             socket.leave(sala);
         });
 
