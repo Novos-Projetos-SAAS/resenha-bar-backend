@@ -2,6 +2,8 @@ import connection from '../../database/connection.js'
 
 import lancarErro from '../../utils/error.utils.js'
 
+import { invalidarSockets } from '../../realtime/socket-invalidation.js';
+
 class CargosService {
 
     async criar({ nome, descricao }, contextoReq) {
@@ -153,6 +155,7 @@ class CargosService {
             });
 
             await trx.commit();
+            invalidarSockets({ cargoId: id });
 
             return await connection('cargos').where({ id }).first();
         } catch (error) {
@@ -188,6 +191,7 @@ class CargosService {
             });
 
             await trx.commit();
+            invalidarSockets({ cargoId: id });
         } catch (error) {
             await trx.rollback();
             throw error;
@@ -221,6 +225,7 @@ class CargosService {
             });
 
             await trx.commit();
+            invalidarSockets({ cargoId: id });
         } catch (error) {
             await trx.rollback();
             throw error;
