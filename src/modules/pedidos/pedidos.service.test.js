@@ -508,7 +508,8 @@ test('público delega criação ao núcleo e preserva retorno e eventos após co
     assert.deepEqual(resultado, { pedido: { id: 90, itens: [{ produto_nome: 'X' }] }, repetido: false });
     assert.match(c.a.dados.pedidos[0].request_hash, /^[a-f0-9]{64}$/);
     assert.equal(c.a.dados.itens.length, 2);
-    assert.equal(c.eventos.length, 4);
+    assert.equal(c.eventos.length, 5);
+    assert.ok(c.eventos.some(e => e.room === 'mesas' && e.evento === 'mesas_lista_atualizada'));
     assert.deepEqual(c.estado(), { commit: true, rollback: false });
 });
 
