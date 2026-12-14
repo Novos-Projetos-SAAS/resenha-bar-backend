@@ -13,6 +13,7 @@ function emitirComanda(id, motivo) {
         const io = getIO();
         io.to('comandas').emit('comanda_atualizada', { id: Number(id), motivo });
         io.to('comandas').emit('comandas_lista_atualizada', { motivo, id: Number(id) });
+        io.to('mesas').emit('mesas_lista_atualizada');
     } catch {}
 }
 
