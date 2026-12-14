@@ -219,7 +219,7 @@ test('criarAdmin emite o pedido confirmado somente após o commit', async t => {
 
     await service.criarAdmin(8, { comanda_id: 7, idempotency_key: 'pedido-admin-evento', itens: [{ produto_id: 10, quantidade: 1 }] });
 
-    assert.deepEqual(ordem, ['novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada']);
+    assert.deepEqual(ordem, ['novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada', 'mesas_lista_atualizada']);
 });
 
 test('criarAdmin aciona a Central somente após commit e não no replay', async t => {
