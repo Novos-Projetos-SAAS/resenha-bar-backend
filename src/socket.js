@@ -125,8 +125,34 @@ export default function inicializarSocket(servidorHttp) {
 
         })();
 
-        socket.on('entrar_sala', async (sala) => {
+        // Sala de mesas transmite somente invalidação; a consulta continua protegida pela API.
+        let versaoInscricaoMesas = 0;
+        socket.on('entrar_sala', async (sala, confirmar) => {
             if (typeof sala !== 'string' || !sala.trim()) return;
+            if (sala === 'mesas') {
+                const versao = ++versaoInscricaoMesas;
+                await identidadePronta;
+                const usuario = socket.data.usuario;
+                let permitido = false;
+                try {
+                    if (usuario && socket.connected) {
+                        permitido = Number(usuario.cargo_id) === 1 || ['admin', 'administrador'].includes(String(usuario.cargo_nome || '').toLowerCase());
+                        if (!permitido) {
+                            permitido = !!(await connection('permissoes_usuarios as pu')
+                                .join('permissoes as p', 'pu.permissao_id', 'p.id')
+                                .where('pu.usuario_id', usuario.id).where('p.nome', 'mesas.listar').first());
+                        }
+                    }
+                    if (!socket.connected || versao !== versaoInscricaoMesas) return;
+                    if (permitido) await socket.join('mesas');
+                    else await socket.leave('mesas');
+                } catch (error) {
+                    permitido = false;
+                    console.warn('Falha ao autorizar sala de mesas:', error?.message || error);
+                }
+                if (typeof confirmar === 'function') confirmar(permitido);
+                return;
+            }
             await identidadePronta;
             if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
 
@@ -138,6 +164,11 @@ export default function inicializarSocket(servidorHttp) {
 
         socket.on('sair_sala', async (sala) => {
             if (typeof sala !== 'string' || !sala.trim()) return;
+            if (sala === 'mesas') {
+                ++versaoInscricaoMesas;
+                await socket.leave('mesas');
+                return;
+            }
             await identidadePronta;
             if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
             socket.leave(sala);
