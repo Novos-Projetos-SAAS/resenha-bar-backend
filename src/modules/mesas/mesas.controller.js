@@ -1,6 +1,12 @@
+import { getIO } from '../../socket.js';
 import mesasService from './mesas.service.js';
 import dadosEmpresaService from '../dados-empresa/dados-empresa.service.js';
 import { montarPayloadQrCode } from './mesas-qrcode.utils.js';
+
+function notificarMesas() {
+    try { getIO().to('mesas').emit('mesas_lista_atualizada'); }
+    catch { /* A alteração já foi confirmada pela API. */ }
+}
 
 const STATUS_PERMITIDOS = ['Livre', 'Ocupada', 'Fechando', 'Inativa'];
 
@@ -37,6 +43,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(201).json({
                 status: 'success',
                 message: 'Mesa criada com sucesso.',
@@ -127,6 +134,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Mesa atualizada com sucesso.',
@@ -166,6 +174,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Nome do cliente atualizado com sucesso.',
@@ -184,6 +193,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Cronômetro da mesa reiniciado com sucesso.',
@@ -212,6 +222,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Status da mesa atualizado com sucesso.',
@@ -230,6 +241,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Mesa inativada com sucesso.'
@@ -247,6 +259,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            notificarMesas();
             return res.status(200).json({
                 status: 'success',
                 message: 'Mesa reativada com sucesso.'
