@@ -11,6 +11,8 @@ test('salas exigem permissões distintas e não aceitam salas arbitrárias', () 
     assert.equal(podeAcessarSala(operador, [], 'mesas'), false);
     assert.equal(podeAcessarSala(null, ['mesas.listar'], 'mesas'), false);
     assert.equal(permissaoSala('__proto__'), null);
+    assert.equal(permissaoSala(['mesas']), null);
+    assert.equal(permissaoSala(null), null);
     assert.equal(permissaoSala('usuario:1'), null);
 });
 
@@ -46,4 +48,6 @@ test('invalidação seleciona usuário, cargo ou mesa sem atingir sessões alhei
     assert.equal(correspondeInvalidacao(dados, { mesaId: 3 }), true);
     assert.equal(correspondeInvalidacao(dados, { mesaId: 4 }), false);
     assert.equal(correspondeInvalidacao({}, { usuarioId: 7 }), false);
+    assert.equal(correspondeInvalidacao({ usuarioIdAutenticado: 7 }, { usuarioId: 7 }), true);
+    assert.equal(correspondeInvalidacao({ adminEmValidacao: true }, { cargoId: 2 }), true);
 });
