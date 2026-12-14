@@ -24,8 +24,11 @@ test('emite um pedido em lote somente depois do commit e uma vez por pedido', ()
         evento: 'novo_pedido_cozinha',
         payload: { pedido_id: 90, comanda_id: 7, solicitante_nome: 'Garçom' }
     }]);
+    assert.deepEqual(eventos.filter(({ evento }) => evento === 'mesas_lista_atualizada'), [{
+        sala: 'mesas', evento: 'mesas_lista_atualizada', payload: {}
+    }]);
     assert.deepEqual(eventos.map(({ evento }) => evento), [
-        'novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada'
+        'novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada', 'mesas_lista_atualizada'
     ]);
 });
 
@@ -44,7 +47,7 @@ test('registra falha síncrona do Socket.IO e continua os demais eventos confirm
     }));
 
     assert.deepEqual(tentativas, [
-        'novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada'
+        'novo_pedido_cozinha', 'comanda_atualizada', 'comandas_lista_atualizada', 'mesas_lista_atualizada'
     ]);
     assert.deepEqual(avisos, [[
         'Falha ao emitir evento Socket.IO "novo_pedido_cozinha" na sala "cozinha":',
@@ -71,7 +74,7 @@ async function semRejeicaoNaoTratada(emitir) {
         );
         await new Promise(resolve => setImmediate(resolve));
         assert.deepEqual(rejeicoes, []);
-        assert.equal(avisos.length, 3);
+        assert.equal(avisos.length, 4);
         assert.deepEqual(avisos[0], [
             'Falha ao emitir evento Socket.IO "novo_pedido_cozinha" na sala "cozinha":',
             'socket administrativo indisponível'
@@ -99,7 +102,7 @@ test('borda pública absorve rejeição assíncrona do Socket.IO', async () => {
         });
         await new Promise(resolve => setImmediate(resolve));
         assert.deepEqual(rejeicoes, []);
-        assert.equal(avisos.length, 4);
+        assert.equal(avisos.length, 5);
         assert.equal(avisos.at(-1)[1], 'socket público indisponível');
     } finally {
         process.removeListener('unhandledRejection', capturar);
