@@ -1,6 +1,8 @@
 import connection from "../../database/connection.js";
 import lancarErro from "../../utils/error.utils.js";
 
+import { invalidarSockets } from '../../realtime/socket-invalidation.js';
+
 class PermissaoService {
 
     // 1. Lista todas as permissões cadastradas no sistema
@@ -101,6 +103,7 @@ class PermissaoService {
             });
 
             await trx.commit();
+            invalidarSockets({ usuarioId });
 
             // Retorna a lista atualizada
             return await this.buscarPorUsuario(usuarioId);
