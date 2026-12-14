@@ -11,6 +11,8 @@ import {
     salaUsuario
 } from './realtime/admin-socket-auth.js';
 import { salaPublicaComanda, salaPublicaMesa } from './realtime/rooms.js';
+import { permissaoSala, sessaoPublicaValida, correspondeInvalidacao } from './realtime/socket-access.js';
+import { registrarInvalidacaoSocket } from './realtime/socket-invalidation.js';
 
 let io;
 
@@ -37,51 +39,88 @@ function lerCookie(header = '', nome) {
     return null;
 }
 
+const SALAS_ADMIN = ['cozinha', 'comandas', 'mesas'];
+const INTERVALO_VALIDACAO_MS = 15000;
+
+function retirarAdmin(socket) {
+    if (socket.data.usuario) socket.leave(salaUsuario(socket.data.usuario.id));
+    for (const sala of SALAS_ADMIN) socket.leave(sala);
+    delete socket.data.usuario;
+    delete socket.data.permissoes;
+    delete socket.data.expiraAdminEm;
+}
+
+function retirarPublico(socket, preservar = []) {
+    for (const sala of socket.rooms) {
+        if (sala.startsWith('publico:') && !preservar.includes(sala)) socket.leave(sala);
+    }
+    if (!preservar.length) delete socket.data.sessaoPublica;
+}
+
+async function validarAdmin(socket) {
+    const dadosJwt = {};
+    const identidade = autenticarUsuarioSocket({ handshake: socket.handshake, data: dadosJwt });
+    if (!identidade) { retirarAdmin(socket); return false; }
+
+    socket.data.adminEmValidacao = true;
+    try {
+        const atual = await connection('usuarios as u').join('cargos as c', 'u.cargo_id', 'c.id')
+            .where('u.id', identidade.id).where('u.ativo', true).whereNull('u.deletado_em')
+            .where('c.ativo', true).whereNull('c.deletado_em')
+            .select('u.id', 'u.cargo_id', 'c.nome as cargo_nome').first();
+        if (!atual || !socket.connected) { retirarAdmin(socket); return false; }
+        const permissoes = await connection('permissoes_usuarios as pu')
+            .join('permissoes as p', 'pu.permissao_id', 'p.id')
+            .where('pu.usuario_id', atual.id).pluck('p.nome');
+        if (!socket.connected || Date.now() >= dadosJwt.expiraAdminEm) {
+            retirarAdmin(socket); return false;
+        }
+        socket.data.usuario = atual;
+        socket.data.permissoes = permissoes;
+        socket.data.expiraAdminEm = dadosJwt.expiraAdminEm;
+        for (const sala of SALAS_ADMIN) {
+            if (!podeGerenciarSalaAdministrativa(socket, sala)) socket.leave(sala);
+        }
+        await socket.join(salaUsuario(atual.id));
+        return true;
+    } catch (error) {
+        retirarAdmin(socket);
+        console.warn('Não foi possível validar usuário do socket:', error?.message || error);
+        return false;
+    } finally {
+        delete socket.data.adminEmValidacao;
+    }
+}
+
 async function vincularSessaoPublica(socket) {
     const token = lerCookie(socket.handshake.headers.cookie, PUBLIC_SESSION_COOKIE);
-    if (!token) return;
-
+    if (!token) { retirarPublico(socket); return; }
+    socket.data.publicoEmValidacao = true;
     try {
         const sessao = await connection('sessoes_publicas as sp')
             .join('mesas as m', 'sp.mesa_id', 'm.id')
             .leftJoin('comandas as c', 'sp.comanda_id', 'c.id')
+            .leftJoin('comanda_participantes as cp', 'sp.participante_id', 'cp.id')
             .select(
-                'sp.id',
-                'sp.mesa_id',
-                'sp.comanda_id',
-                'sp.revogado_em',
-                'sp.expira_em',
-                'sp.qr_token_hash',
-                'm.qr_token',
-                'm.deletado_em as mesa_deletado_em',
-                'c.status as comanda_status'
+                'sp.id', 'sp.mesa_id', 'sp.comanda_id', 'sp.revogado_em', 'sp.expira_em',
+                'sp.qr_token_hash', 'm.qr_token', 'm.deletado_em as mesa_deletado_em',
+                'c.status as comanda_status', 'c.deletado_em as comanda_deletado_em',
+                'cp.ativo as participante_ativo', 'cp.comanda_id as participante_comanda_id'
             )
-            .where('sp.token_hash', hashToken(token))
-            .first();
+            .where('sp.token_hash', hashToken(token)).first();
 
-        if (!sessao || sessao.revogado_em) return;
-        if (new Date(sessao.expira_em).getTime() <= Date.now()) return;
-        if (sessao.mesa_deletado_em || !sessao.qr_token) return;
-        if (hashToken(sessao.qr_token) !== sessao.qr_token_hash) return;
-
-        const salaMesa = salaPublicaMesa(sessao.mesa_id);
-        if (salaMesa) socket.join(salaMesa);
-
-        if (
-            sessao.comanda_id &&
-            ['Aberta', 'Aguardando Pagamento'].includes(sessao.comanda_status)
-        ) {
-            const salaComanda = salaPublicaComanda(sessao.comanda_id);
-            if (salaComanda) socket.join(salaComanda);
+        if (!socket.connected || !sessaoPublicaValida(sessao, sessao?.qr_token ? hashToken(sessao.qr_token) : null)) {
+            retirarPublico(socket); return;
         }
-
-        socket.data.sessaoPublica = {
-            id: sessao.id,
-            mesa_id: sessao.mesa_id,
-            comanda_id: sessao.comanda_id || null
-        };
+        const salas = [salaPublicaMesa(sessao.mesa_id), salaPublicaComanda(sessao.comanda_id)].filter(Boolean);
+        retirarPublico(socket, salas);
+        socket.data.sessaoPublica = { id: sessao.id, mesa_id: sessao.mesa_id, comanda_id: sessao.comanda_id || null };
+        await socket.join(salas);
     } catch (error) {
+        retirarPublico(socket);
         console.warn('Não foi possível vincular sessão pública ao Socket.IO:', error?.message || error);
+    } finally {
+        delete socket.data.publicoEmValidacao;
     }
 }
 
@@ -96,89 +135,80 @@ export default function inicializarSocket(servidorHttp) {
         }
     });
 
-    io.on('connection', async (socket) => {
-        console.log(
-            `${logSymbols.success} ${chalk.bold.green('Novo dispositivo conectado:')} ${chalk.cyan(socket.id)}`
-        );
+    registrarInvalidacaoSocket(alvo => {
+        for (const socket of io.sockets.sockets.values()) {
+            if (!correspondeInvalidacao(socket.data, alvo) &&
+                !(alvo.mesaId != null && socket.data.publicoEmValidacao)) continue;
+            // Remove imediatamente as salas antes de fechar o transporte.
+            // O cliente Socket.IO reconecta com os cookies atuais e nova autorização.
+            retirarAdmin(socket);
+            retirarPublico(socket);
+            socket.conn.close();
+        }
+    });
 
-        // Registra os listeners antes das consultas assíncronas: o cliente pode
-        // solicitar a sala imediatamente no evento connect.
-        const identidadePronta = (async () => {
-            const usuario = autenticarUsuarioSocket(socket);
-            if (usuario) {
-                try {
-                    const atual = await connection('usuarios as u').join('cargos as c','u.cargo_id','c.id')
-                        .where('u.id',usuario.id).where('u.ativo',true).whereNull('u.deletado_em')
-                        .where('c.ativo',true).whereNull('c.deletado_em')
-                        .select('u.id','u.cargo_id','c.nome as cargo_nome').first();
-                    if (!atual || !socket.connected) delete socket.data.usuario;
-                    else {
-                        socket.data.usuario=atual;
-                        socket.join(salaUsuario(atual.id));
-                    }
-                } catch(error) {
-                    delete socket.data.usuario;
-                    console.warn('Não foi possível validar usuário do socket:',error?.message||error);
-                }
-            }
-            await vincularSessaoPublica(socket);
+    io.on('connection', socket => {
+        console.log(`${logSymbols.success} ${chalk.bold.green('Novo dispositivo conectado:')} ${chalk.cyan(socket.id)}`);
 
-        })();
+        // Identidade provisória só serve para localizar conexões durante a validação.
+        // Nenhuma sala é liberada antes da consulta ao banco.
+        const identidade = autenticarUsuarioSocket(socket);
+        let adminPendente = null;
+        let publicoPendente = null;
+        const versoes = new Map();
+        const atualizarAdmin = () => {
+            if (!socket.connected || !identidade) return Promise.resolve(false);
+            if (!adminPendente) adminPendente = validarAdmin(socket).finally(() => { adminPendente = null; });
+            return adminPendente;
+        };
+        const atualizarPublico = () => {
+            if (!socket.connected) return Promise.resolve();
+            if (!publicoPendente) publicoPendente = vincularSessaoPublica(socket).finally(() => { publicoPendente = null; });
+            return publicoPendente;
+        };
+        const revisar = () => {
+            void atualizarAdmin();
+            void atualizarPublico();
+        };
 
-        // Sala de mesas transmite somente invalidação; a consulta continua protegida pela API.
-        let versaoInscricaoMesas = 0;
+        // Registra os listeners antes de iniciar as consultas assíncronas.
         socket.on('entrar_sala', async (sala, confirmar) => {
-            if (typeof sala !== 'string' || !sala.trim()) return;
-            if (sala === 'mesas') {
-                const versao = ++versaoInscricaoMesas;
-                await identidadePronta;
-                const usuario = socket.data.usuario;
-                let permitido = false;
-                try {
-                    if (usuario && socket.connected) {
-                        permitido = Number(usuario.cargo_id) === 1 || ['admin', 'administrador'].includes(String(usuario.cargo_nome || '').toLowerCase());
-                        if (!permitido) {
-                            permitido = !!(await connection('permissoes_usuarios as pu')
-                                .join('permissoes as p', 'pu.permissao_id', 'p.id')
-                                .where('pu.usuario_id', usuario.id).where('p.nome', 'mesas.listar').first());
-                        }
-                    }
-                    if (!socket.connected || versao !== versaoInscricaoMesas) return;
-                    if (permitido) await socket.join('mesas');
-                    else await socket.leave('mesas');
-                } catch (error) {
-                    permitido = false;
-                    console.warn('Falha ao autorizar sala de mesas:', error?.message || error);
-                }
-                if (typeof confirmar === 'function') confirmar(permitido);
-                return;
-            }
-            await identidadePronta;
-            if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
-
-            socket.join(sala);
-            console.log(
-                `${logSymbols.info} ${chalk.blue('Dispositivo')} ${chalk.cyan(socket.id)} ${chalk.blue('entrou na sala:')} ${chalk.bold.yellow(sala)}`
-            );
+            const responder = permitido => { if (typeof confirmar === 'function') confirmar(permitido); };
+            if (!permissaoSala(sala)) { responder(false); return; }
+            const versao = (versoes.get(sala) || 0) + 1;
+            versoes.set(sala, versao);
+            const valido = await atualizarAdmin();
+            if (!socket.connected || versoes.get(sala) !== versao) return;
+            const permitido = valido && podeGerenciarSalaAdministrativa(socket, sala);
+            if (permitido) await socket.join(sala);
+            else await socket.leave(sala);
+            responder(permitido);
         });
 
-        socket.on('sair_sala', async (sala) => {
-            if (typeof sala !== 'string' || !sala.trim()) return;
-            if (sala === 'mesas') {
-                ++versaoInscricaoMesas;
-                await socket.leave('mesas');
-                return;
-            }
-            await identidadePronta;
-            if (!socket.connected || !podeGerenciarSalaAdministrativa(socket, sala)) return;
+        socket.on('sair_sala', sala => {
+            if (!permissaoSala(sala)) return;
+            versoes.set(sala, (versoes.get(sala) || 0) + 1);
             socket.leave(sala);
         });
 
+        const intervalo = setInterval(revisar, INTERVALO_VALIDACAO_MS);
+        intervalo.unref?.();
+        // O JWT também perde as salas no momento da expiração, sem depender do próximo ciclo.
+        let timerExpiracao;
+        const agendarExpiracao = () => {
+            const restante = (socket.data.expiraAdminEm || 0) - Date.now();
+            if (restante <= 0) { retirarAdmin(socket); return; }
+            timerExpiracao = setTimeout(agendarExpiracao, Math.min(restante, 2147483647));
+            timerExpiracao.unref?.();
+        };
+        if (identidade) agendarExpiracao();
+
         socket.on('disconnect', () => {
-            console.log(
-                `${logSymbols.error} ${chalk.bold.red('Dispositivo desconectado:')} ${chalk.cyan(socket.id)}`
-            );
+            clearInterval(intervalo);
+            clearTimeout(timerExpiracao);
+            console.log(`${logSymbols.error} ${chalk.bold.red('Dispositivo desconectado:')} ${chalk.cyan(socket.id)}`);
         });
+        revisar();
     });
 
     return io;
