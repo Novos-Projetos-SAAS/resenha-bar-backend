@@ -154,6 +154,7 @@ export default function inicializarSocket(servidorHttp) {
         // Identidade provisória só serve para localizar conexões durante a validação.
         // Nenhuma sala é liberada antes da consulta ao banco.
         const identidade = autenticarUsuarioSocket(socket);
+        if (identidade) socket.data.usuarioIdAutenticado = identidade.id;
         const expiraAdminEm = socket.data.expiraAdminEm;
         let adminPendente = null;
         let publicoPendente = null;
@@ -182,9 +183,15 @@ export default function inicializarSocket(servidorHttp) {
             const valido = await atualizarAdmin();
             if (!socket.connected || socket.data.revogando || versoes.get(sala) !== versao) return;
             const permitido = valido && podeGerenciarSalaAdministrativa(socket, sala);
-            if (permitido) await socket.join(sala);
-            else await socket.leave(sala);
-            responder(permitido);
+            try {
+                if (permitido) await socket.join(sala);
+                else await socket.leave(sala);
+                responder(permitido);
+            } catch (error) {
+                socket.leave(sala);
+                responder(false);
+                console.warn('Falha ao inscrever sala:', error?.message || error);
+            }
         });
 
         socket.on('sair_sala', sala => {
