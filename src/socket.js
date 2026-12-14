@@ -68,11 +68,11 @@ async function validarAdmin(socket) {
             .where('u.id', identidade.id).where('u.ativo', true).whereNull('u.deletado_em')
             .where('c.ativo', true).whereNull('c.deletado_em')
             .select('u.id', 'u.cargo_id', 'c.nome as cargo_nome').first();
-        if (!atual || !socket.connected) { retirarAdmin(socket); return false; }
+        if (!atual || !socket.connected || socket.data.revogando) { retirarAdmin(socket); return false; }
         const permissoes = await connection('permissoes_usuarios as pu')
             .join('permissoes as p', 'pu.permissao_id', 'p.id')
             .where('pu.usuario_id', atual.id).pluck('p.nome');
-        if (!socket.connected || Date.now() >= dadosJwt.expiraAdminEm) {
+        if (!socket.connected || socket.data.revogando || Date.now() >= dadosJwt.expiraAdminEm) {
             retirarAdmin(socket); return false;
         }
         socket.data.usuario = atual;
@@ -109,7 +109,7 @@ async function vincularSessaoPublica(socket) {
             )
             .where('sp.token_hash', hashToken(token)).first();
 
-        if (!socket.connected || !sessaoPublicaValida(sessao, sessao?.qr_token ? hashToken(sessao.qr_token) : null)) {
+        if (!socket.connected || socket.data.revogando || !sessaoPublicaValida(sessao, sessao?.qr_token ? hashToken(sessao.qr_token) : null)) {
             retirarPublico(socket); return;
         }
         const salas = [salaPublicaMesa(sessao.mesa_id), salaPublicaComanda(sessao.comanda_id)].filter(Boolean);
@@ -141,6 +141,7 @@ export default function inicializarSocket(servidorHttp) {
                 !(alvo.mesaId != null && socket.data.publicoEmValidacao)) continue;
             // Remove imediatamente as salas antes de fechar o transporte.
             // O cliente Socket.IO reconecta com os cookies atuais e nova autorização.
+            socket.data.revogando = true;
             retirarAdmin(socket);
             retirarPublico(socket);
             socket.conn.close();
@@ -153,16 +154,17 @@ export default function inicializarSocket(servidorHttp) {
         // Identidade provisória só serve para localizar conexões durante a validação.
         // Nenhuma sala é liberada antes da consulta ao banco.
         const identidade = autenticarUsuarioSocket(socket);
+        const expiraAdminEm = socket.data.expiraAdminEm;
         let adminPendente = null;
         let publicoPendente = null;
         const versoes = new Map();
         const atualizarAdmin = () => {
-            if (!socket.connected || !identidade) return Promise.resolve(false);
+            if (!socket.connected || socket.data.revogando || !identidade) return Promise.resolve(false);
             if (!adminPendente) adminPendente = validarAdmin(socket).finally(() => { adminPendente = null; });
             return adminPendente;
         };
         const atualizarPublico = () => {
-            if (!socket.connected) return Promise.resolve();
+            if (!socket.connected || socket.data.revogando) return Promise.resolve();
             if (!publicoPendente) publicoPendente = vincularSessaoPublica(socket).finally(() => { publicoPendente = null; });
             return publicoPendente;
         };
@@ -178,7 +180,7 @@ export default function inicializarSocket(servidorHttp) {
             const versao = (versoes.get(sala) || 0) + 1;
             versoes.set(sala, versao);
             const valido = await atualizarAdmin();
-            if (!socket.connected || versoes.get(sala) !== versao) return;
+            if (!socket.connected || socket.data.revogando || versoes.get(sala) !== versao) return;
             const permitido = valido && podeGerenciarSalaAdministrativa(socket, sala);
             if (permitido) await socket.join(sala);
             else await socket.leave(sala);
@@ -196,7 +198,7 @@ export default function inicializarSocket(servidorHttp) {
         // O JWT também perde as salas no momento da expiração, sem depender do próximo ciclo.
         let timerExpiracao;
         const agendarExpiracao = () => {
-            const restante = (socket.data.expiraAdminEm || 0) - Date.now();
+            const restante = expiraAdminEm - Date.now();
             if (restante <= 0) { retirarAdmin(socket); return; }
             timerExpiracao = setTimeout(agendarExpiracao, Math.min(restante, 2147483647));
             timerExpiracao.unref?.();
