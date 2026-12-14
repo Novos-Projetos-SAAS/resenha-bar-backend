@@ -87,6 +87,8 @@ async function vincularSessaoPublica(socket) {
 
 export default function inicializarSocket(servidorHttp) {
     io = new Server(servidorHttp, {
+        // O proxy Next.js normaliza /socket.io/ para /socket.io.
+        addTrailingSlash: false,
         cors: {
             origin: obterOrigensPermitidas(),
             methods: ["GET", "POST", "PATCH", "DELETE", "PUT"],
