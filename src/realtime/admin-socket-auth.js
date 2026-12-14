@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { podeAcessarSala } from './socket-access.js';
 
 function lerCookie(header = '', nome) {
     for (const item of String(header).split(';')) {
@@ -9,8 +10,7 @@ function lerCookie(header = '', nome) {
 }
 
 function lerBearer(header = '') {
-    const [esquema, token] = String(header).trim().split(/\s+/, 2);
-    return esquema?.toLowerCase() === 'bearer' && token ? token : null;
+    return String(header).trim().match(/^Bearer\s+(\S+)$/i)?.[1] || null;
 }
 
 export function salaUsuario(usuarioId) {
@@ -18,7 +18,7 @@ export function salaUsuario(usuarioId) {
 }
 
 export function podeGerenciarSalaAdministrativa(socket, sala) {
-    return Boolean(socket?.data?.usuario) && ['cozinha', 'comandas'].includes(sala);
+    return podeAcessarSala(socket?.data?.usuario, socket?.data?.permissoes, sala);
 }
 
 export function autenticarUsuarioSocket(socket, {
@@ -33,9 +33,10 @@ export function autenticarUsuarioSocket(socket, {
     try {
         const payload = verificarJwt(token, secret, { algorithms: ['HS256'] });
         const id = Number(payload?.id);
-        if (!Number.isInteger(id) || id <= 0) return null;
+        if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()) return null;
 
         socket.data.usuario = { id, cargo_id: payload.cargo_id };
+        socket.data.expiraAdminEm = payload.exp * 1000;
         return socket.data.usuario;
     } catch {
         return null;
