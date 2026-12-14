@@ -8,6 +8,8 @@ function notificarMesas() {
     catch { /* A alteração já foi confirmada pela API. */ }
 }
 
+import { invalidarSockets } from '../../realtime/socket-invalidation.js';
+
 const STATUS_PERMITIDOS = ['Livre', 'Ocupada', 'Fechando', 'Inativa'];
 
 /**
@@ -222,6 +224,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            if (status === 'Inativa') invalidarSockets({ mesaId: req.params.id });
             notificarMesas();
             return res.status(200).json({
                 status: 'success',
@@ -241,6 +244,7 @@ class MesasController {
                 prepararContexto(req)
             );
 
+            invalidarSockets({ mesaId: req.params.id });
             notificarMesas();
             return res.status(200).json({
                 status: 'success',
