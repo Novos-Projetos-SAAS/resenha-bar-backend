@@ -781,6 +781,8 @@ class PublicoService {
                 motivo: 'conta_solicitada_cliente'
             });
 
+            emitir('mesas', 'mesas_lista_atualizada', {});
+
             emitirPublicoAtualizado(
                 comanda.mesa_id,
                 'conta_solicitada_cliente',
