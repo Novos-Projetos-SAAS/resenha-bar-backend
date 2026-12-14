@@ -3,6 +3,8 @@ import connection from '../../database/connection.js';
 import { hashPassword } from '../../utils/password.utils.js';
 import lancarErro from '../../utils/error.utils.js';
 
+import { invalidarSockets } from '../../realtime/socket-invalidation.js';
+
 class UsuariosService {
 
     async listarTodos({ termo, ativo, pagina = 1, limite = 10 }) {
@@ -191,6 +193,7 @@ class UsuariosService {
             });
 
             await trx.commit();
+            invalidarSockets({ usuarioId });
 
             const usuarioAtualizado = await connection('usuarios')
                 .where({ id: usuarioId })
@@ -249,6 +252,7 @@ class UsuariosService {
             });
 
             await trx.commit();
+            invalidarSockets({ usuarioId });
 
             const usuarioAtualizado = await connection('usuarios')
                 .where({ id: usuarioId })
