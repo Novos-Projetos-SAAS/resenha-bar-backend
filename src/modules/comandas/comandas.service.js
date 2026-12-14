@@ -6,6 +6,8 @@ import notificacoesService, { executarNotificacaoPosCommit } from '../notificaco
 
 import { devolverEstoqueComanda, validarReposicao } from '../estoque/consumo-comanda.service.js';
 
+import { invalidarSockets } from '../../realtime/socket-invalidation.js';
+
 const STATUS_COMANDA_ATIVA = ['Aberta', 'Aguardando Pagamento'];
 
 function emitirComanda(id, motivo) {
@@ -287,6 +289,7 @@ class ComandasService {
                 motivo: 'comanda_paga',
                 comanda_id: Number(comanda.id)
             });
+            invalidarSockets({ mesaId: comanda.mesa_id });
             emitirComanda(comanda.id, 'comanda_paga');
 
             return comandaFechada;
@@ -339,6 +342,7 @@ class ComandasService {
                 motivo: 'comanda_cancelada',
                 comanda_id: Number(comanda.id)
             });
+            invalidarSockets({ mesaId: comanda.mesa_id });
             emitirComanda(comanda.id, 'comanda_cancelada');
 
         } catch (error) {
