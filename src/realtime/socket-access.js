@@ -5,7 +5,7 @@ const PERMISSOES_SALAS = Object.freeze({
 });
 
 export function permissaoSala(sala) {
-    return Object.hasOwn(PERMISSOES_SALAS, sala) ? PERMISSOES_SALAS[sala] : null;
+    return typeof sala === 'string' && Object.hasOwn(PERMISSOES_SALAS, sala) ? PERMISSOES_SALAS[sala] : null;
 }
 
 export function podeAcessarSala(usuario, permissoes, sala) {
@@ -29,9 +29,9 @@ export function sessaoPublicaValida(sessao, hashQr, agora = Date.now()) {
 }
 
 export function correspondeInvalidacao(dados, alvo) {
-    if (alvo.usuarioId != null) return Number(dados?.usuario?.id) === Number(alvo.usuarioId);
-    if (alvo.cargoId != null) return !!dados?.usuario &&
-        (dados.adminEmValidacao === true || Number(dados.usuario.cargo_id) === Number(alvo.cargoId));
+    if (alvo.usuarioId != null) return Number(dados?.usuarioIdAutenticado ?? dados?.usuario?.id) === Number(alvo.usuarioId);
+    if (alvo.cargoId != null) return dados?.adminEmValidacao === true ||
+        Number(dados?.usuario?.cargo_id) === Number(alvo.cargoId);
     if (alvo.mesaId != null) return Number(dados?.sessaoPublica?.mesa_id) === Number(alvo.mesaId);
     return false;
 }
