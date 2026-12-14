@@ -43,6 +43,8 @@ export function emitirPedidoConfirmado(resultado, emitir, opcoes = {}) {
         motivo
     }, logger);
 
+    emitirSeguro(emitir, 'mesas', 'mesas_lista_atualizada', {}, logger);
+
     if (opcoes.publico?.sala) {
         emitirSeguro(emitir, opcoes.publico.sala, 'publico_atualizado', {
             motivo: opcoes.publico.motivo || motivo,
