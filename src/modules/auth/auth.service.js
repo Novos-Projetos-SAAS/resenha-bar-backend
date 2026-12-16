@@ -75,6 +75,8 @@ import connection from "../../database/connection.js";
 import { hashPassword, comparePassword } from "../../utils/password.utils.js";
 import lancarErro from "../../utils/error.utils.js";
 
+import { validarCredenciais } from "./login-validacao.js";
+
 class AuthService {
     // 🟢 MÉTODO AUXILIAR: Busca e anexa o array ['usuarios.listar', ...] no objeto do usuário
     async anexarPermissoes(usuario) {
@@ -91,22 +93,15 @@ class AuthService {
     }
 
     async login({ email, senha }, contextoReq) {
-        // Verifica se o usuário existe
-        const usuario = await connection('usuarios')
-            .where({
-                email: email.toLowerCase().trim(),
-                ativo: true
-            })
+        const usuario = await connection('usuarios as u')
+            .leftJoin('cargos as c', 'u.cargo_id', 'c.id')
+            .where('u.email', email.toLowerCase().trim())
+            .select('u.*', 'c.ativo as cargo_ativo', 'c.deletado_em as cargo_deletado_em')
             .first();
 
-        if (!usuario) {
-            lancarErro('Email ou senha incorretos', 401);
-        }
-
-        const senhaValida = await comparePassword(senha, usuario.senha_hash);
-        if (!senhaValida) {
-            lancarErro('Email ou senha incorretos', 401);
-        }
+        await validarCredenciais(usuario, senha, comparePassword);
+        delete usuario.cargo_ativo;
+        delete usuario.cargo_deletado_em;
 
         const payload = {
             id: usuario.id,
