@@ -3,6 +3,8 @@ import usuarioController from './usuarios.controller.js';
 import verificarToken from '../../middlewares/auth.middleware.js';
 import checkPermission from '../../middlewares/checkPermission.js'; // Importando o middleware
 
+import { protegerStatusNaEdicao } from './usuarios-status-guard.js';
+
 const rotasUsuarios = Router();
 
 // Aplica o middleware de verificação de token para todas as rotas
@@ -23,7 +25,7 @@ rotasUsuarios.get('/', checkPermission('usuarios.listar'), usuarioController.lis
 rotasUsuarios.get('/:id', checkPermission('usuarios.visualizar'), usuarioController.listarPorId);
 
 // Rota: PATCH /api/usuarios/:id
-rotasUsuarios.patch('/:id', checkPermission('usuarios.editar'), usuarioController.editar);
+rotasUsuarios.patch('/:id', checkPermission('usuarios.editar'), protegerStatusNaEdicao(checkPermission), usuarioController.editar);
 
 // ROTA: PATCH /api/usuarios/:id/inativar
 // Permissão de status controlando o Soft Delete
