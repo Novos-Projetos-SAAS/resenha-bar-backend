@@ -30,7 +30,7 @@
 //             if (!temPermissao) {
 //                 return res.status(403).json({
 //                     status: 'fail',
-//                     message: `Acesso negado: você não possui a permissão '${permissaoRequerida}' para esta ação.`
+//                     message: 'Acesso negado. Você não possui autorização para realizar esta ação. Entre em contato com o administrador.'
 //                 });
 //             }
 
@@ -99,7 +99,7 @@ export default function checkPermission(permissaoRequerida) {
             if (!temPermissao) {
                 return res.status(403).json({
                     status: 'fail',
-                    message: `Acesso negado: você não possui a permissão '${permissaoRequerida}' para esta ação.`
+                    message: 'Acesso negado. Você não possui autorização para realizar esta ação. Entre em contato com o administrador.'
                 });
             }
 
