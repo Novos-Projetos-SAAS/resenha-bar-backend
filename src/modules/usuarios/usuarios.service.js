@@ -131,6 +131,18 @@ class UsuariosService {
     }
 
     async editar({ nome, email, senha, cargo_id, ativo }, usuarioId, contextoReq) {
+        if (ativo !== undefined && typeof ativo !== 'boolean') {
+            lancarErro('Status inválido.', 400);
+        }
+        if (ativo === false) {
+            if (contextoReq.usuarioId == null) {
+                lancarErro('Usuário não autenticado.', 401);
+            }
+            if (Number(contextoReq.usuarioId) === Number(usuarioId)) {
+                lancarErro('Você não pode inativar seu próprio usuário.', 403);
+            }
+        }
+
         const trx = await connection.transaction();
 
         try {
@@ -211,6 +223,18 @@ class UsuariosService {
     }
 
     async alterarStatus(usuarioId, ativo, contextoReq) {
+        if (ativo !== undefined && typeof ativo !== 'boolean') {
+            lancarErro('Status inválido.', 400);
+        }
+        if (ativo === false) {
+            if (contextoReq.usuarioId == null) {
+                lancarErro('Usuário não autenticado.', 401);
+            }
+            if (Number(contextoReq.usuarioId) === Number(usuarioId)) {
+                lancarErro('Você não pode inativar seu próprio usuário.', 403);
+            }
+        }
+
         const trx = await connection.transaction();
 
         try {
