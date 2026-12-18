@@ -175,9 +175,16 @@ class UsuariosService {
                 atualizacoes.senha_hash = await hashPassword(senha);
             }
 
-            await trx('usuarios')
+            const [usuarioAtualizado] = await trx('usuarios')
                 .where({ id: usuarioId })
-                .update(atualizacoes);
+                .update(atualizacoes)
+                .returning(['id', 'nome', 'email', 'cargo_id', 'ativo', 'criado_em', 'deletado_em']);
+
+            // Registra somente valores persistidos, nunca objetos SQL do Knex.
+            const { senha_hash, deletado_em, ...dadosAuditaveis } = atualizacoes;
+            if (Object.hasOwn(atualizacoes, 'deletado_em')) {
+                dadosAuditaveis.deletado_em = usuarioAtualizado.deletado_em;
+            }
 
             await trx('logs').insert({
                 tipo: 'ACAO',
@@ -187,20 +194,13 @@ class UsuariosService {
                 acao: 'USUARIOS.EDITAR',
                 descricao: `Usuário atualizado: ${usuarioId}`,
                 payload: JSON.stringify({
-                    atualizacoes: { ...atualizacoes, senha_hash: undefined }, // Não salva hash no log
+                    atualizacoes: dadosAuditaveis, // Não salva hash nem objetos SQL no log
                     contexto: { ip: contextoReq.ip, user_agent: contextoReq.userAgent }
                 })
             });
 
             await trx.commit();
             invalidarSockets({ usuarioId });
-
-            const usuarioAtualizado = await connection('usuarios')
-                .where({ id: usuarioId })
-                .first();
-
-            // 7. Remove a senha antes de enviar para o front
-            delete usuarioAtualizado.senha_hash;
 
             return usuarioAtualizado;
 
