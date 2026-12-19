@@ -116,7 +116,7 @@ class UsuariosController {
                 senha,
                 cargo_id,
                 ativo
-            }, usuarioId, req.contexto);
+            }, usuarioId, { ...req.contexto, usuarioId: req.usuario.id });
 
             return res.status(200).json({
                 status: 'success',
@@ -132,7 +132,7 @@ class UsuariosController {
 
         try {
             
-            const usuario = await usuariosService.alterarStatus(req.params.id, false, req.contexto);
+            const usuario = await usuariosService.alterarStatus(req.params.id, false, { ...req.contexto, usuarioId: req.usuario.id });
 
             return res.status(200).json({
                 status: 'success',
@@ -148,7 +148,7 @@ class UsuariosController {
     async reativar(req, res, next) { 
 
         try {
-            const usuario = await usuariosService.alterarStatus(req.params.id, true, req.contexto);
+            const usuario = await usuariosService.alterarStatus(req.params.id, true, { ...req.contexto, usuarioId: req.usuario.id });
 
             return res.status(200).json({
                 status: 'success',
